@@ -37,8 +37,8 @@ GitHub Pages (`.github/workflows/deploy.yml`): **ogni push su `main` va subito i
 
 ### Project
 - Owner: ronzim
-- Project n.: <DA CREARE>   <!-- gh project list --owner ronzim -->
-- Status usati: Ready → In progress → In review → Done
+- Project n.: 3
+- Status usati: Ready → In Progress → In Review → Done
 - Ordine nel Project = priorità. Ordine iniziale: etichette `priority-high`, `priority-medium`, `priority-low`, poi numero di issue.
 
 ### Comandi di verifica
@@ -49,6 +49,8 @@ GitHub Pages (`.github/workflows/deploy.yml`): **ogni push su `main` va subito i
 - `npm run e2e`
 
 ### Regole criticità
+**La quantità di codice cambiato non conta mai**: non alza la criticità e non è motivo di escalation. Questa regola prevale sul punto "Dimensione" di `/next-task`.
+
 ALTA se il diff tocca:
 - la **cancellazione dei file** (`remove`, `removeEntry`, cestino del sistema, `handleConfirmDelete`)
 - permessi di accesso a file o galleria (`showDirectoryPicker`, manifest Android, `Info.plist`)
@@ -60,6 +62,5 @@ MEDIA se:
 - cambia quali file vengono letti (sottocartelle, formati)
 - formato dei dati salvati (sessione)
 - nuove dipendenze runtime
-- > 300 righe cambiate (escl. lockfile e test)
 
 BASSA: tutto il resto (stile, testi, contatori, docs, test), con verifiche verdi.
