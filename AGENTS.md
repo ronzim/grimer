@@ -49,18 +49,19 @@ GitHub Pages (`.github/workflows/deploy.yml`): **ogni push su `main` va subito i
 - `npm run e2e`
 
 ### Regole criticità
-**La quantità di codice cambiato non conta mai**: non alza la criticità e non è motivo di escalation. Questa regola prevale sul punto "Dimensione" di `/next-task`.
+Obiettivo: arrivare all'app finita e testata in automatico, che resti solo da provare su un telefono vero. Queste regole prevalgono sui criteri di criticità ed escalation di `/next-task` e sulle righe "Criticità" scritte nelle issue.
 
-ALTA se il diff tocca:
-- la **cancellazione dei file** (`remove`, `removeEntry`, cestino del sistema, `handleConfirmDelete`)
-- permessi di accesso a file o galleria (`showDirectoryPicker`, manifest Android, `Info.plist`)
-- `.github/workflows/**`, `.env*`, secret, chiavi di firma dell'app
-- `AGENTS.md`, `.claude/**`
+**ALTA (escalation) solo se l'agente non può andare avanti da solo:**
+- è bloccato da qualcosa che può dare solo Mattia: accessi, permessi, secret, chiavi di firma, account degli store, configurazione del deploy
+- ha un dubbio che cambia cosa costruire e la risposta non si ricava da issue, codice o stack: prima lo chiede; senza risposta, `needs-input` e passa al task seguente
+- le verifiche restano rosse o la review non converge dopo i tentativi previsti
 
-MEDIA se:
-- cambia **quali foto finiscono tra quelle da cancellare** (gesti, segna, tieni, annulla, ripristina) o quale foto è mostrata mentre si sceglie
-- cambia quali file vengono letti (sottocartelle, formati)
-- formato dei dati salvati (sessione)
-- nuove dipendenze runtime
+**BASSA (merge automatico) tutto il resto**, compresi gesti e scelta delle foto, cancellazione dei file, formati, dati salvati, CI, permessi dell'app, nuove dipendenze, `AGENTS.md`. La quantità di codice cambiato non conta mai.
 
-BASSA: tutto il resto (stile, testi, contatori, docs, test), con verifiche verdi.
+### Condizioni per il merge automatico
+- Verifiche verdi e review `APPROVE`.
+- Ogni comportamento nuovo o corretto ha un test automatico. Se il diff tocca scelta o cancellazione delle foto, un e2e controlla **quali file restano sul disco**.
+- Se manca il test, l'agente lo scrive: non è motivo di escalation.
+
+### Prove su telefono vero
+Ciò che si può verificare solo su un dispositivo reale non blocca il merge: l'agente verifica quanto può in emulazione e aggiunge la prova a `docs/prove-su-telefono.md` (cosa fare, risultato atteso, issue).
