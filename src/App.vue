@@ -4,14 +4,20 @@ import IntroScreen from './components/IntroScreen.vue'
 import ErrorModal from './components/ErrorModal.vue'
 import SwipeScreen from './components/SwipeScreen.vue'
 import ReviewScreen from './components/ReviewScreen.vue'
+import TrashScreen from './components/TrashScreen.vue'
 import { scanDirectory } from './utils/fileScanner'
+import { formatSize } from './utils/formatSize'
+import { createMover, listTrash, openTrash, totalSize } from './utils/trash'
 
 const isSupported = ref(true)
-const currentView = ref('intro') // intro, swiping, review
+const currentView = ref('intro') // intro, swiping, review, trash
+let folder = null
 const files = ref([])
 const currentIndex = ref(0) // position in files; files.length means all swiped
 const markedFiles = reactive(new Set())
+const trashFiles = ref([])
 const isLoading = ref(false)
+const isBusy = ref(false) // files are being moved or deleted
 
 onMounted(() => {
   if (!('showDirectoryPicker' in window)) {
@@ -23,14 +29,18 @@ const handleSelectFolder = async () => {
   try {
     const handle = await window.showDirectoryPicker({ mode: 'readwrite' })
     isLoading.value = true
-    files.value = await scanDirectory(handle)
+    const scanned = await scanDirectory(handle)
+    const trashed = await listTrash(handle)
     isLoading.value = false
     
-    if (files.value.length === 0) {
+    if (scanned.length === 0 && trashed.length === 0) {
       alert('No scanable media found in this folder!')
       return
     }
     
+    folder = handle
+    files.value = scanned
+    trashFiles.value = trashed
     markedFiles.clear()
     currentIndex.value = 0
     currentView.value = 'swiping'
@@ -53,7 +63,7 @@ const handleKeep = (fileHandle) => {
 
 const handleNext = () => {
   currentIndex.value++
-  if (currentIndex.value >= files.value.length) openReview()
+  if (currentIndex.value >= files.value.length && markedFiles.size > 0) openReview()
 }
 
 const openReview = () => {
@@ -64,39 +74,69 @@ const handleUnmark = (fileHandle) => {
   markedFiles.delete(fileHandle)
 }
 
-const handleConfirmDelete = async () => {
-  if (!confirm(`Are you sure you want to delete ${markedFiles.size} items? This cannot be undone.`)) return
-  
-  const deleted = new Set()
+/** Wraps an operation on the files: one at a time, with the buttons disabled. */
+const exclusive = (operation) => async (...args) => {
+  if (isBusy.value) return
+  isBusy.value = true
+  try {
+    await operation(...args)
+  } finally {
+    isBusy.value = false
+  }
+}
+
+/** Runs the action returned by `prepare` on each file. Returns its results by file, and how many files failed. */
+const processFiles = async (fileHandles, prepare) => {
+  const done = new Map()
   let failCount = 0
-  
-  for (const fileHandle of [...markedFiles]) {
-    if (!markedFiles.has(fileHandle)) continue // restored in the meantime
+  const action = await prepare().catch((err) => () => { throw err }) // then every file fails
+
+  for (const fileHandle of fileHandles) {
     try {
-      await fileHandle.remove()
-      deleted.add(fileHandle)
+      done.set(fileHandle, await action(fileHandle))
     } catch (err) {
-      console.error('Failed to delete:', fileHandle.name, err)
+      console.error('Failed to process:', fileHandle.name, err)
       failCount++
     }
   }
-  
-  // Drop deleted files and keep pointing at the same next file
-  const deletedBefore = files.value.slice(0, currentIndex.value).filter(f => deleted.has(f)).length
-  files.value = files.value.filter(f => !deleted.has(f))
-  currentIndex.value -= deletedBefore
-  deleted.forEach(f => markedFiles.delete(f))
+  return { done, failCount }
+}
 
-  alert(`Deleted ${deleted.size} files.${failCount > 0 ? ` Failed: ${failCount}` : ''}`)
+const handleMoveToTrash = exclusive(async () => {
+  // Not a copy of the set: a file restored in the meantime is skipped
+  const { done: moved, failCount } = await processFiles(markedFiles, async () => createMover(await openTrash(folder)))
+  
+  // Drop moved files and keep pointing at the same next file
+  const movedBefore = files.value.slice(0, currentIndex.value).filter(f => moved.has(f)).length
+  files.value = files.value.filter(f => !moved.has(f))
+  currentIndex.value -= movedBefore
+  moved.forEach((_, f) => markedFiles.delete(f))
+  trashFiles.value = [...trashFiles.value, ...moved.values()]
+
+  alert(`Moved ${moved.size} files to trash.${failCount > 0 ? ` Failed: ${failCount}` : ''}`)
 
   if (failCount > 0) return // failed files stay marked in the review
-  if (currentIndex.value < files.value.length) {
-    currentView.value = 'swiping'
-  } else {
-    currentView.value = 'intro'
-    files.value = []
-  }
-}
+  currentView.value = 'swiping'
+})
+
+const handleRestore = exclusive(async (fileHandles) => {
+  const { done: restored, failCount } = await processFiles(fileHandles, () => createMover(folder))
+  trashFiles.value = trashFiles.value.filter(f => !restored.has(f))
+  if (failCount > 0) alert(`Restored ${restored.size} files. Failed: ${failCount}`)
+})
+
+const handleEmptyTrash = exclusive(async () => {
+  const fileHandles = trashFiles.value
+  const size = formatSize(await totalSize(fileHandles))
+  if (!confirm(`Permanently delete ${fileHandles.length} items and free up ${size}? This cannot be undone.`)) return
+
+  const { done: deleted, failCount } = await processFiles(fileHandles, async () => {
+    const trash = await openTrash(folder)
+    return (fileHandle) => trash.removeEntry(fileHandle.name)
+  })
+  trashFiles.value = trashFiles.value.filter(f => !deleted.has(f))
+  if (failCount > 0) alert(`Deleted ${deleted.size} files. Failed: ${failCount}`)
+})
 </script>
 
 <template>
@@ -113,21 +153,35 @@ const handleConfirmDelete = async () => {
 
     <!-- Swiping -->
     <SwipeScreen 
-      v-if="currentView === 'swiping'"
+      v-if="currentView === 'swiping' && !isLoading"
       :file="files[currentIndex]"
       :markedCount="markedFiles.size"
+      :trashCount="trashFiles.length"
       :onMarkDelete="handleMarkDelete"
       :onKeep="handleKeep"
       :onNext="handleNext"
       :onReview="openReview"
+      :onOpenTrash="() => currentView = 'trash'"
+      :onSelectFolder="handleSelectFolder"
     />
 
     <!-- Review -->
     <ReviewScreen
       v-if="currentView === 'review'"
       :markedFiles="markedFiles"
+      :isBusy="isBusy"
       :onUnmark="handleUnmark"
-      :onConfirmDelete="handleConfirmDelete"
+      :onMoveToTrash="handleMoveToTrash"
+      :onBack="() => currentView = 'swiping'"
+    />
+
+    <!-- Trash -->
+    <TrashScreen
+      v-if="currentView === 'trash'"
+      :files="trashFiles"
+      :isBusy="isBusy"
+      :onRestore="handleRestore"
+      :onEmpty="handleEmptyTrash"
       :onBack="() => currentView = 'swiping'"
     />
   </div>

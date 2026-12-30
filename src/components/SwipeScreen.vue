@@ -5,10 +5,13 @@ import MediaCard from './MediaCard.vue'
 const props = defineProps({
   file: Object, // undefined when every file has been swiped
   markedCount: Number,
+  trashCount: Number,
   onMarkDelete: Function,
   onKeep: Function,
   onNext: Function,
-  onReview: Function
+  onReview: Function,
+  onOpenTrash: Function,
+  onSelectFolder: Function
 })
 
 const xOffset = ref(0)
@@ -87,7 +90,10 @@ const onMouseUp = () => {
     @mouseup="onMouseUp"
     @mouseleave="onMouseUp"
   >
-    <button v-if="file && markedCount > 0" class="btn-review" @click="onReview">Review {{ markedCount }} marked</button>
+    <div v-if="file" class="top-actions">
+      <button v-if="markedCount > 0" @click="onReview">Review {{ markedCount }} marked</button>
+      <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
+    </div>
 
     <div v-if="file" class="card-wrapper" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
       <MediaCard :fileHandle="file" :isActive="true" />
@@ -98,7 +104,9 @@ const onMouseUp = () => {
     </div>
     <div v-else class="empty-state">
       <h2>All Done!</h2>
-      <button @click="onReview">Review Deletions</button>
+      <button v-if="markedCount > 0" @click="onReview">Review Deletions</button>
+      <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
+      <button @click="onSelectFolder">Open Folder</button>
     </div>
 
     <!-- Controls for non-touch -->
@@ -159,10 +167,18 @@ const onMouseUp = () => {
   transform: rotate(15deg);
 }
 
-.btn-review {
+.top-actions {
   position: absolute;
   top: calc(20px + env(safe-area-inset-top, 0px));
+  display: flex;
+  gap: 20px;
   z-index: 5;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .controls {
