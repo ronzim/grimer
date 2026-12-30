@@ -9,6 +9,7 @@ import { scanDirectory } from './utils/fileScanner'
 const isSupported = ref(true)
 const currentView = ref('intro') // intro, swiping, review
 const files = ref([])
+const currentIndex = ref(0) // position in files; files.length means all swiped
 const markedFiles = reactive(new Set())
 const isLoading = ref(false)
 
@@ -31,6 +32,7 @@ const handleSelectFolder = async () => {
     }
     
     markedFiles.clear()
+    currentIndex.value = 0
     currentView.value = 'swiping'
   } catch (err) {
     isLoading.value = false
@@ -46,10 +48,15 @@ const handleMarkDelete = (fileHandle) => {
 }
 
 const handleKeep = (fileHandle) => {
-  // Opt: remove from marked if backtracking, but for now simple flow
+  markedFiles.delete(fileHandle) // the last choice wins
 }
 
-const handleFinish = () => {
+const handleNext = () => {
+  currentIndex.value++
+  if (currentIndex.value >= files.value.length) openReview()
+}
+
+const openReview = () => {
   currentView.value = 'review'
 }
 
@@ -60,24 +67,35 @@ const handleUnmark = (fileHandle) => {
 const handleConfirmDelete = async () => {
   if (!confirm(`Are you sure you want to delete ${markedFiles.size} items? This cannot be undone.`)) return
   
-  let successCount = 0
+  const deleted = new Set()
   let failCount = 0
   
-  for (const fileHandle of markedFiles) {
+  for (const fileHandle of [...markedFiles]) {
+    if (!markedFiles.has(fileHandle)) continue // restored in the meantime
     try {
       await fileHandle.remove()
-      successCount++
+      deleted.add(fileHandle)
     } catch (err) {
       console.error('Failed to delete:', fileHandle.name, err)
       failCount++
     }
   }
   
-  alert(`Deleted ${successCount} files.${failCount > 0 ? ` Failed: ${failCount}` : ''}`)
-  // Reset
-  currentView.value = 'intro'
-  files.value = []
-  markedFiles.clear()
+  // Drop deleted files and keep pointing at the same next file
+  const deletedBefore = files.value.slice(0, currentIndex.value).filter(f => deleted.has(f)).length
+  files.value = files.value.filter(f => !deleted.has(f))
+  currentIndex.value -= deletedBefore
+  deleted.forEach(f => markedFiles.delete(f))
+
+  alert(`Deleted ${deleted.size} files.${failCount > 0 ? ` Failed: ${failCount}` : ''}`)
+
+  if (failCount > 0) return // failed files stay marked in the review
+  if (currentIndex.value < files.value.length) {
+    currentView.value = 'swiping'
+  } else {
+    currentView.value = 'intro'
+    files.value = []
+  }
 }
 </script>
 
@@ -96,10 +114,12 @@ const handleConfirmDelete = async () => {
     <!-- Swiping -->
     <SwipeScreen 
       v-if="currentView === 'swiping'"
-      :files="files"
+      :file="files[currentIndex]"
+      :markedCount="markedFiles.size"
       :onMarkDelete="handleMarkDelete"
       :onKeep="handleKeep"
-      :onFinish="handleFinish"
+      :onNext="handleNext"
+      :onReview="openReview"
     />
 
     <!-- Review -->

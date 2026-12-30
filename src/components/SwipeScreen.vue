@@ -1,16 +1,16 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import MediaCard from './MediaCard.vue'
 
 const props = defineProps({
-  files: Array,
+  file: Object, // undefined when every file has been swiped
+  markedCount: Number,
   onMarkDelete: Function,
   onKeep: Function,
-  onFinish: Function
+  onNext: Function,
+  onReview: Function
 })
 
-const currentIndex = ref(0)
-const currentFile = computed(() => props.files[currentIndex.value])
 const xOffset = ref(0)
 const isDragging = ref(false)
 const startX = ref(0)
@@ -48,21 +48,15 @@ const onTouchEnd = () => {
 }
 
 const handleDelete = () => {
-  if (props.onMarkDelete) props.onMarkDelete(currentFile.value)
-  nextFile()
+  if (!props.file) return
+  props.onMarkDelete(props.file)
+  props.onNext()
 }
 
 const handleKeep = () => {
-  if (props.onKeep) props.onKeep(currentFile.value)
-  nextFile()
-}
-
-const nextFile = () => {
-  if (currentIndex.value < props.files.length - 1) {
-    currentIndex.value++
-  } else {
-    if (props.onFinish) props.onFinish()
-  }
+  if (!props.file) return
+  props.onKeep(props.file)
+  props.onNext()
 }
 
 // Mouse Handlers for Desktop testing
@@ -94,8 +88,10 @@ const onMouseUp = () => {
     @mouseup="onMouseUp"
     @mouseleave="onMouseUp"
   >
-    <div v-if="currentFile" class="card-wrapper" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
-      <MediaCard :fileHandle="currentFile" :isActive="true" />
+    <button v-if="file && markedCount > 0" class="btn-review" @click="onReview">Review {{ markedCount }} marked</button>
+
+    <div v-if="file" class="card-wrapper" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
+      <MediaCard :fileHandle="file" :isActive="true" />
       
       <!-- Overlay Labels -->
       <div v-if="xOffset > 50" class="overlay delete">DELETE</div>
@@ -103,11 +99,11 @@ const onMouseUp = () => {
     </div>
     <div v-else class="empty-state">
       <h2>All Done!</h2>
-      <button @click="onFinish">Review Deletions</button>
+      <button @click="onReview">Review Deletions</button>
     </div>
 
     <!-- Controls for non-touch -->
-    <div class="controls">
+    <div v-if="file" class="controls">
       <button class="btn-keep" @click="handleKeep">Keep (Left)</button>
       <button class="btn-del" @click="handleDelete">Delete (Right)</button>
     </div>
@@ -162,6 +158,12 @@ const onMouseUp = () => {
   color: var(--color-success);
   border-color: var(--color-success);
   transform: rotate(15deg);
+}
+
+.btn-review {
+  position: absolute;
+  top: calc(20px + env(safe-area-inset-top, 0px));
+  z-index: 5;
 }
 
 .controls {
