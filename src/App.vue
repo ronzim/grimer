@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, reactive, computed } from 'vue'
+import { ref, onMounted, reactive, computed, watch } from 'vue'
 import IntroScreen from './components/IntroScreen.vue'
 import ErrorModal from './components/ErrorModal.vue'
 import SwipeScreen from './components/SwipeScreen.vue'
@@ -7,6 +7,7 @@ import ReviewScreen from './components/ReviewScreen.vue'
 import TrashScreen from './components/TrashScreen.vue'
 import { scanDirectory } from './utils/fileScanner'
 import { formatSize } from './utils/formatSize'
+import { loadSortOrder, readDates, saveSortOrder, sortByDate } from './utils/photoOrder'
 import { createMover, listTrash, openTrash, readStamp, readStamps, totalSize, TRASH_FOLDER } from './utils/trash'
 import { applyUpdatesWhen } from './utils/pwa'
 
@@ -21,6 +22,7 @@ let trashStamps = new Map() // of the files in the trash screen, as they were wh
 const isLoading = ref(false)
 const isBusy = ref(false) // files are being moved or deleted
 const isSelecting = ref(false) // from the tap on "Open Folder" until the folder is open
+const sortOrder = ref(loadSortOrder()) // for the next folder: an open one keeps its order
 
 onMounted(() => {
   if (!('showDirectoryPicker' in window)) {
@@ -29,6 +31,8 @@ onMounted(() => {
 })
 
 applyUpdatesWhen(computed(() => currentView.value === 'intro' && !isSelecting.value))
+
+watch(sortOrder, saveSortOrder)
 
 const handleSelectFolder = async () => {
   isSelecting.value = true
@@ -40,6 +44,7 @@ const handleSelectFolder = async () => {
     }
     isLoading.value = true
     const scanned = await scanDirectory(handle)
+    const dates = await readDates(scanned)
     const trashed = await listTrash(handle)
     isLoading.value = false
     
@@ -49,7 +54,7 @@ const handleSelectFolder = async () => {
     }
     
     folder = handle
-    files.value = scanned
+    files.value = sortByDate(scanned, dates, sortOrder.value)
     trashFiles.value = trashed
     markedFiles.clear()
     currentIndex.value = 0
@@ -219,6 +224,7 @@ const handleEmptyTrash = exclusive(async () => {
     <!-- Intro -->
     <IntroScreen 
       v-if="isSupported && currentView === 'intro' && !isLoading" 
+      v-model:sortOrder="sortOrder"
       :onSelectFolder="handleSelectFolder" 
     />
     <div v-if="isLoading" class="loading">Scanning folder...</div>
@@ -229,6 +235,7 @@ const handleEmptyTrash = exclusive(async () => {
     <!-- Swiping -->
     <SwipeScreen 
       v-if="currentView === 'swiping' && !isLoading"
+      v-model:sortOrder="sortOrder"
       :file="files[currentIndex]"
       :nextFile="files[currentIndex + 1]"
       :markedCount="markedFiles.size"
