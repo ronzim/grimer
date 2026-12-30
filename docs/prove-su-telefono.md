@@ -65,7 +65,7 @@ Usare una cartella di prova con copie di qualche foto e di un video, non la cart
 
 ## Ordine delle foto (#15)
 
-Usare la cartella della fotocamera, se possibile con migliaia di foto: basta guardarle, senza spostare niente nel cestino.
+Usare la cartella della fotocamera, se possibile con migliaia di foto: basta guardarle, senza spostare niente nel cestino. Solo l'ultima riga, che ripristina una foto, si prova con la cartella di prova del cestino, non con quella vera.
 
 | Cosa fare | Risultato atteso |
 | --- | --- |
@@ -73,4 +73,4 @@ Usare la cartella della fotocamera, se possibile con migliaia di foto: basta gua
 | Misurare quanto resta "Scanning folder..." e contare le foto della cartella | Pochi secondi anche con migliaia di foto. Annotare nella #15 tempo e numero di foto: sul computer 5000 file richiedono meno di mezzo secondo |
 | Chiudere Chrome, riaprire Grimer e la stessa cartella | Le prime foto sono le stesse, nello stesso ordine. Se cambia, o segue i nomi e non le date, annotarlo nella #15: vorrebbe dire che Chrome non legge le date vere |
 | Scegliere "Oldest first", chiudere Grimer, riaprirlo e aprire la cartella | La scelta è rimasta e si parte dalla foto più vecchia |
-| Ripristinare una foto dal cestino e riaprire la cartella | La foto è al suo posto; se è tra le più recenti, il browser l'ha copiata invece di spostarla: è un limite noto |
+| Nella cartella di prova: ripristinare una foto dal cestino e riaprire la cartella | La foto è al suo posto; se è tra le più recenti, il browser l'ha copiata invece di spostarla: è un limite noto |
