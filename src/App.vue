@@ -4,14 +4,21 @@ import IntroScreen from './components/IntroScreen.vue'
 import ErrorModal from './components/ErrorModal.vue'
 import SwipeScreen from './components/SwipeScreen.vue'
 import ReviewScreen from './components/ReviewScreen.vue'
+import TrashScreen from './components/TrashScreen.vue'
 import { scanDirectory } from './utils/fileScanner'
+import { formatSize } from './utils/formatSize'
+import { createMover, listTrash, openTrash, readStamp, readStamps, totalSize, TRASH_FOLDER } from './utils/trash'
 
 const isSupported = ref(true)
-const currentView = ref('intro') // intro, swiping, review
+const currentView = ref('intro') // intro, swiping, review, trash
+let folder = null
 const files = ref([])
 const currentIndex = ref(0) // position in files; files.length means all swiped
 const markedFiles = reactive(new Set())
+const trashFiles = ref([])
+let trashStamps = new Map() // of the files in the trash screen, as they were when it was opened
 const isLoading = ref(false)
+const isBusy = ref(false) // files are being moved or deleted
 
 onMounted(() => {
   if (!('showDirectoryPicker' in window)) {
@@ -22,15 +29,23 @@ onMounted(() => {
 const handleSelectFolder = async () => {
   try {
     const handle = await window.showDirectoryPicker({ mode: 'readwrite' })
+    if (handle.name === TRASH_FOLDER) {
+      alert('This is the trash of Grimer. Open the folder that contains it.')
+      return
+    }
     isLoading.value = true
-    files.value = await scanDirectory(handle)
+    const scanned = await scanDirectory(handle)
+    const trashed = await listTrash(handle)
     isLoading.value = false
     
-    if (files.value.length === 0) {
+    if (scanned.length === 0 && trashed.length === 0) {
       alert('No scanable media found in this folder!')
       return
     }
     
+    folder = handle
+    files.value = scanned
+    trashFiles.value = trashed
     markedFiles.clear()
     currentIndex.value = 0
     currentView.value = 'swiping'
@@ -53,7 +68,7 @@ const handleKeep = (fileHandle) => {
 
 const handleNext = () => {
   currentIndex.value++
-  if (currentIndex.value >= files.value.length) openReview()
+  if (currentIndex.value >= files.value.length && markedFiles.size > 0) openReview()
 }
 
 const openReview = () => {
@@ -64,39 +79,132 @@ const handleUnmark = (fileHandle) => {
   markedFiles.delete(fileHandle)
 }
 
-const handleConfirmDelete = async () => {
-  if (!confirm(`Are you sure you want to delete ${markedFiles.size} items? This cannot be undone.`)) return
-  
-  const deleted = new Set()
+/** Reads the trash again from the disk. If it cannot, what is known stays. */
+const refreshTrash = async () => {
+  try {
+    const trashed = await listTrash(folder)
+    trashStamps = await readStamps(trashed) // before they are shown: what changes later is noticed
+    trashFiles.value = trashed
+  } catch (err) {
+    console.error('Failed to read the trash:', err)
+  }
+}
+
+const handleOpenTrash = async () => {
+  isLoading.value = true
+  await refreshTrash()
+  isLoading.value = false
+  currentView.value = 'trash'
+}
+
+/** Whether the trash on the disk is still the one on screen: same names, and no file replaced. */
+const isTrashAsShown = async () => {
+  try {
+    const stamps = await readStamps(await listTrash(folder))
+    return stamps.size === trashFiles.value.length &&
+      trashFiles.value.every(({ name }) => stamps.has(name) && stamps.get(name) === trashStamps.get(name))
+  } catch (err) {
+    console.error('Failed to read the trash:', err)
+    return false
+  }
+}
+
+/** Wraps an operation on the files: one at a time, with the buttons disabled. */
+const exclusive = (operation) => async (...args) => {
+  if (isBusy.value) return
+  isBusy.value = true
+  try {
+    await operation(...args)
+  } finally {
+    isBusy.value = false
+  }
+}
+
+/** Runs the action returned by `prepare` on each file. Returns its results by file, and how many files failed. */
+const processFiles = async (fileHandles, prepare) => {
+  const done = new Map()
   let failCount = 0
-  
-  for (const fileHandle of [...markedFiles]) {
-    if (!markedFiles.has(fileHandle)) continue // restored in the meantime
+  const action = await prepare().catch((err) => () => { throw err }) // then every file fails
+
+  for (const fileHandle of fileHandles) {
     try {
-      await fileHandle.remove()
-      deleted.add(fileHandle)
+      done.set(fileHandle, await action(fileHandle))
     } catch (err) {
-      console.error('Failed to delete:', fileHandle.name, err)
+      console.error('Failed to process:', fileHandle.name, err)
       failCount++
     }
   }
-  
-  // Drop deleted files and keep pointing at the same next file
-  const deletedBefore = files.value.slice(0, currentIndex.value).filter(f => deleted.has(f)).length
-  files.value = files.value.filter(f => !deleted.has(f))
-  currentIndex.value -= deletedBefore
-  deleted.forEach(f => markedFiles.delete(f))
+  return { done, failCount }
+}
 
-  alert(`Deleted ${deleted.size} files.${failCount > 0 ? ` Failed: ${failCount}` : ''}`)
-
-  if (failCount > 0) return // failed files stay marked in the review
-  if (currentIndex.value < files.value.length) {
-    currentView.value = 'swiping'
-  } else {
-    currentView.value = 'intro'
-    files.value = []
+/** Among the files, given with their names, the ones that are no longer in the folder. */
+const findGone = async (names) => {
+  try {
+    const onDisk = new Set((await scanDirectory(folder)).map(f => f.name))
+    return [...names.keys()].filter(f => !onDisk.has(names.get(f)))
+  } catch (err) {
+    console.error('Failed to read the folder:', err)
+    return []
   }
 }
+
+const handleMoveToTrash = exclusive(async () => {
+  const names = new Map([...markedFiles].map(f => [f, f.name])) // now, because move() changes the handles
+  // Not a copy of the set: a file restored in the meantime is skipped
+  const { done: moved, failCount } = await processFiles(markedFiles, async () => createMover(await openTrash(folder)))
+  
+  trashFiles.value = [...trashFiles.value, ...moved.values()]
+  const gone = new Set(moved.keys())
+  if (failCount > 0) { // a failed file may have been moved all the same: only the disk knows
+    await refreshTrash()
+    for (const f of await findGone(names)) gone.add(f)
+  }
+
+  // Drop the files that are gone and keep pointing at the same next file
+  const goneBefore = files.value.slice(0, currentIndex.value).filter(f => gone.has(f)).length
+  files.value = files.value.filter(f => !gone.has(f))
+  currentIndex.value -= goneBefore
+  gone.forEach(f => markedFiles.delete(f))
+
+  alert(`Moved ${moved.size} files to trash.${failCount > 0 ? ` Failed: ${failCount}` : ''}`)
+
+  if (markedFiles.size === 0) currentView.value = 'swiping' // otherwise the failed files stay in the review
+})
+
+const handleRestore = exclusive(async (fileHandles) => {
+  const { done: restored, failCount } = await processFiles(fileHandles, () => createMover(folder))
+  trashFiles.value = trashFiles.value.filter(f => !restored.has(f))
+  if (failCount > 0) {
+    await refreshTrash()
+    alert(`Restored ${restored.size} files. Failed: ${failCount}`)
+  }
+})
+
+const handleEmptyTrash = exclusive(async () => {
+  const fileHandles = trashFiles.value
+  const size = formatSize(await totalSize(fileHandles))
+  if (!confirm(`Permanently delete ${fileHandles.length} items and free up ${size}? This cannot be undone.`)) return
+
+  // After the confirmation, which may have been open for long: never delete what the user has not seen
+  if (!(await isTrashAsShown())) {
+    await refreshTrash()
+    alert('The trash has changed, so nothing was deleted. Check it and try again.')
+    return
+  }
+
+  const { done: deleted, failCount } = await processFiles(fileHandles, async () => {
+    const trash = await openTrash(folder)
+    return async (fileHandle) => {
+      if (await readStamp(fileHandle) !== trashStamps.get(fileHandle.name)) throw new Error('Replaced in the meantime')
+      await trash.removeEntry(fileHandle.name)
+    }
+  })
+  trashFiles.value = trashFiles.value.filter(f => !deleted.has(f))
+  if (failCount > 0) {
+    await refreshTrash()
+    alert(`Deleted ${deleted.size} files. Failed: ${failCount}`)
+  }
+})
 </script>
 
 <template>
@@ -113,22 +221,36 @@ const handleConfirmDelete = async () => {
 
     <!-- Swiping -->
     <SwipeScreen 
-      v-if="currentView === 'swiping'"
+      v-if="currentView === 'swiping' && !isLoading"
       :file="files[currentIndex]"
       :nextFile="files[currentIndex + 1]"
       :markedCount="markedFiles.size"
+      :trashCount="trashFiles.length"
       :onMarkDelete="handleMarkDelete"
       :onKeep="handleKeep"
       :onNext="handleNext"
       :onReview="openReview"
+      :onOpenTrash="handleOpenTrash"
+      :onSelectFolder="handleSelectFolder"
     />
 
     <!-- Review -->
     <ReviewScreen
       v-if="currentView === 'review'"
       :markedFiles="markedFiles"
+      :isBusy="isBusy"
       :onUnmark="handleUnmark"
-      :onConfirmDelete="handleConfirmDelete"
+      :onMoveToTrash="handleMoveToTrash"
+      :onBack="() => currentView = 'swiping'"
+    />
+
+    <!-- Trash -->
+    <TrashScreen
+      v-if="currentView === 'trash'"
+      :files="trashFiles"
+      :isBusy="isBusy"
+      :onRestore="handleRestore"
+      :onEmpty="handleEmptyTrash"
       :onBack="() => currentView = 'swiping'"
     />
   </div>

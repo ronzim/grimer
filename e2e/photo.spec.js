@@ -16,7 +16,7 @@ async function openAtSlowPhoto(grimer) {
 /** Deletes the marked photos and checks that only the `removed` ones left the disk. */
 async function expectOnlyDeleted(grimer, removed) {
   await grimer.reviewButton.tap()
-  await grimer.deleteForeverButton.tap()
+  await grimer.moveToTrashButton.tap()
   await expect(grimer.reviewTitle).toBeHidden()
   expect(await grimer.filesOnDisk()).toEqual(PHOTOS.filter((name) => !removed.includes(name)))
 }
@@ -89,7 +89,7 @@ test('a choice that starts before the photo is visible and ends after does not m
   await expect(grimer.photo).toHaveAttribute('alt', last)
 
   expect(await grimer.tapDelete()).toBe(last)
-  await grimer.deleteForeverButton.tap()
+  await grimer.moveToTrashButton.tap()
   await expect(grimer.openFolderButton).toBeVisible()
   expect(await grimer.filesOnDisk()).toEqual(PHOTOS.filter((name) => name !== last))
 })
@@ -105,7 +105,7 @@ test('a video can be judged as soon as its metadata is read', async ({ grimer, p
   await grimer.deleteButton.tap()
 
   await expect(grimer.reviewItems).toHaveCount(1)
-  await grimer.deleteForeverButton.tap()
+  await grimer.moveToTrashButton.tap()
   await expect(grimer.openFolderButton).toBeVisible()
   expect(await grimer.filesOnDisk()).toEqual([kept])
 })
@@ -137,8 +137,8 @@ for (const [problem, breakFile] of [
 
     await expect(grimer.reviewItems.locator('.media-card')).toHaveText(['', `Cannot show ${broken[1]}`, ''])
     const all = await grimer.filesOnDisk()
-    await grimer.deleteForeverButton.tap()
-    await expect.poll(() => grimer.dialogs.at(-1)).toMatch(/^Deleted/)
+    await grimer.moveToTrashButton.tap()
+    await expect.poll(() => grimer.dialogs.at(-1)).toMatch(/^Moved/)
     expect(await grimer.filesOnDisk()).toEqual(all.filter((name) => !removed.includes(name)))
   })
 }
@@ -179,7 +179,7 @@ test('only the next photo is preloaded, each file is read once and what is no lo
   const removed = [order[20], order[21], order[22]]
   for (const name of removed) expect(await grimer.tapDelete()).toBe(name)
   expect(await grimer.reviewNames()).toEqual(removed)
-  await grimer.deleteForeverButton.tap()
+  await grimer.moveToTrashButton.tap()
   await expect(grimer.openFolderButton).toBeVisible()
   expect(await page.evaluate(() => window.urls.size)).toBe(0)
   expect(await grimer.filesOnDisk()).toEqual(order.slice(0, 20).sort())
