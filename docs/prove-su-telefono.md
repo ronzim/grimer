@@ -13,6 +13,23 @@ Cose che i test automatici non possono confermare del tutto: si provano a mano, 
 | In un video: trascinare la barra di avanzamento, premere play, poi fare swipe sul video | La barra e il play funzionano e non scelgono; lo swipe sceglie |
 | In un video a schermo intero: trascinare il dito in orizzontale | Nessuna scelta |
 
+## Cestino (#35)
+
+Usare una cartella di prova con copie di qualche foto e di un video, non la cartella della fotocamera. Con un gestore di file si controlla cosa c'è davvero nella cartella e in `_Grimer trash`.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Segnare due foto e un video, poi "Move to trash" | I tre file sono in `_Grimer trash`, si aprono e hanno la stessa dimensione di prima; nella cartella non ci sono più |
+| Guardare la data di modifica dei file nel cestino | Uguale a prima se il browser sa spostarli. Se è quella di adesso li ha copiati: va bene, ma annotarlo nella #35 |
+| Spostare nel cestino un video di qualche centinaio di MB | Finisce senza bloccare l'app; annotare quanto ci mette |
+| Lo stesso video con poco spazio libero sul telefono | Se lo spazio non basta: "Failed: 1", il video resta nella cartella e in review, nel cestino non resta niente |
+| Chiudere Chrome, riaprire Grimer e la stessa cartella | "Trash (N)" c'è ancora e le foto nel cestino non compaiono nello swipe |
+| "Restore" su una foto, poi "Restore all" | Le foto tornano nella cartella, si aprono e sono intatte |
+| Mettere nella cartella una foto con lo stesso nome di una nel cestino, poi ripristinare | Ci sono tutte e due: quella ripristinata si chiama `nome (1).jpg` |
+| "Empty trash", prima annullando e poi confermando | Annullando non cambia niente; confermando spariscono solo i file del cestino e lo spazio libero aumenta |
+| Aprire la galleria (Google Foto e quella del telefono) con delle foto nel cestino, e di nuovo dopo il ripristino | Nel cestino non si vedono, grazie a `.nomedia`; dopo il ripristino tornano, nello stesso punto di prima. Annotare cosa succede |
+| Controllare i file nascosti in `_Grimer trash` dopo più spostamenti | C'è un solo `.nomedia` |
+
 ## Installazione e uso offline (#26)
 
 | Cosa fare | Risultato atteso |
@@ -20,6 +37,6 @@ Cose che i test automatici non possono confermare del tutto: si provano a mano, 
 | Aprire Grimer in Chrome, poi menu ⋮ → "Aggiungi a schermata Home" → "Installa" | Chrome propone di installarla; l'icona (due foto su fondo scuro) compare tra le app, intera e non tagliata, con il nome "Grimer" |
 | Aprirla dall'icona | Si apre a schermo intero, senza barra degli indirizzi; barra di stato e schermata di avvio sono scure come l'app |
 | Nell'app installata: aprire una cartella, segnare una foto, aprire la review. Ripetere con la navigazione a gesti e con quella a tre pulsanti | "Keep", "Delete", "Review" e il pulsante in fondo alla review si vedono interi e si toccano, senza finire dietro alle barre di Android |
-| Chiudere l'app, attivare la modalità aereo, riaprirla dall'icona | Si apre e funziona fino in fondo: cartella, swipe, review, cancellazione |
+| Chiudere l'app, attivare la modalità aereo, riaprirla dall'icona | Si apre e funziona fino in fondo: cartella, swipe, review, cestino |
 | Dopo una nuova pubblicazione: chiudere e riaprire l'app, restando sulla schermata iniziale | Entro qualche secondo passa da sola alla versione nuova, senza svuotare la cache |
 | Aprire una cartella e segnare qualche foto prima di una nuova pubblicazione; dopo, passare a un'altra app, tornare in Grimer e continuare | La pagina non si ricarica e le foto segnate ci sono ancora; la versione nuova arriva alla riapertura |

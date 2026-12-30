@@ -32,13 +32,13 @@ for (const [screen, viewport] of [
       expect(covered).toEqual([])
       // Only the grid scrolls: header and footer are still on screen
       await expect(grimer.backButton).toBeInViewport({ ratio: 1 })
-      await expect(grimer.deleteForeverButton).toBeInViewport({ ratio: 1 })
+      await expect(grimer.moveToTrashButton).toBeInViewport({ ratio: 1 })
 
       const last = shown.at(-1)
       await grimer.restoreButton(last).tap()
       await expect(grimer.reviewItems).toHaveCount(29)
       expect(await grimer.reviewNames()).toEqual(shown.slice(0, -1))
-      await grimer.deleteForeverButton.tap()
+      await grimer.moveToTrashButton.tap()
       await expect(grimer.openFolderButton).toBeVisible()
       expect(await grimer.filesOnDisk()).toEqual([last])
     })

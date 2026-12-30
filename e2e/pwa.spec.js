@@ -95,9 +95,10 @@ test('after the first visit it works without network', async ({ page, site, grim
   const removed = await grimer.swipeRight()
   const kept = [await grimer.swipeLeft(), await grimer.tapKeep()]
   expect(await grimer.reviewNames()).toEqual([removed])
-  await grimer.deleteForeverButton.tap()
-  await expect(grimer.openFolderButton).toBeVisible()
+  await grimer.moveToTrashButton.tap()
+  await expect(grimer.trashButton).toBeVisible()
   expect(await grimer.filesOnDisk()).toEqual(kept.sort())
+  expect(Object.keys(await grimer.trashOnDisk())).toEqual([removed])
 })
 
 test('a new version found while choosing waits for the next start, and the choices stay', async ({ page, site, grimer }) => {
