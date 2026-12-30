@@ -98,6 +98,29 @@ test.describe('touch', () => {
     await expectNoChoice(grimer, () => grimer.drag([100, y - 20], [300, y - 20]))
   })
 
+  for (const [name, from, to, choice] of [
+    ['right', [50, 400], [330, 400], 'removed'],
+    ['left', [362, 400], [82, 400], 'kept']
+  ]) {
+    test(`two quick swipes to the ${name} both count`, async ({ grimer }) => {
+      await grimer.open(PHOTOS)
+      const swiped = await grimer.filesOnDisk()
+      await grimer.drag(from, to)
+      await grimer.page.waitForTimeout(80) // the card is still moving back to its place
+      await grimer.drag(from, to)
+      const last = await grimer.photoName()
+      swiped.splice(swiped.indexOf(last), 1)
+
+      // One photo is left, and choosing it opens the review: the two swipes made one choice each
+      await (choice === 'removed' ? grimer.tapKeep() : grimer.tapDelete())
+      const [removed, kept] = choice === 'removed' ? [swiped, [last]] : [[last], swiped]
+      expect((await grimer.reviewNames()).sort()).toEqual(removed)
+      await grimer.deleteForeverButton.tap()
+      await expect(grimer.openFolderButton).toBeVisible()
+      expect(await grimer.filesOnDisk()).toEqual(kept)
+    })
+  }
+
   test('a button works right after a fast swipe', async ({ grimer }) => {
     await grimer.open(PHOTOS)
     const flick = async () => {

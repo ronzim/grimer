@@ -28,7 +28,7 @@ const onPointerDown = (e) => {
   resetGesture()
   if (!e.isPrimary) return // another finger is already down
   // Buttons are outside the card, and the browser keeps the events of the video controls to itself
-  if (!e.target.closest('.card-wrapper') || document.fullscreenElement) return
+  if (!e.target.closest('.card-area') || document.fullscreenElement) return
   gesture = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, isHorizontal: false }
 }
 
@@ -93,13 +93,16 @@ const handleKeep = () => {
   >
     <button v-if="file && markedCount > 0" class="btn-review" @click="onReview">Review {{ markedCount }} marked</button>
 
-    <!-- inert while it is dragged: a second finger on the video controls would not reach us otherwise -->
-    <div v-if="file" class="card-wrapper" :inert="xOffset !== 0" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
-      <MediaCard :fileHandle="file" :isActive="true" />
-      
-      <!-- Overlay Labels -->
-      <div v-if="xOffset > 50" class="overlay delete">DELETE</div>
-      <div v-if="xOffset < -50" class="overlay keep">KEEP</div>
+    <!-- The area stays still: a swipe can start on it while the card is moving back to its place -->
+    <div v-if="file" class="card-area">
+      <!-- inert while it is dragged: a second finger on the video controls would not reach us otherwise -->
+      <div class="card-wrapper" :inert="xOffset !== 0" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
+        <MediaCard :fileHandle="file" :isActive="true" />
+        
+        <!-- Overlay Labels -->
+        <div v-if="xOffset > 50" class="overlay delete">DELETE</div>
+        <div v-if="xOffset < -50" class="overlay keep">KEEP</div>
+      </div>
     </div>
     <div v-else class="empty-state">
       <h2>All Done!</h2>
@@ -127,9 +130,14 @@ const handleKeep = () => {
   touch-action: none; /* Crucial for custom gestures */
 }
 
-.card-wrapper {
+.card-area {
   width: 90%;
   height: 70%;
+}
+
+.card-wrapper {
+  width: 100%;
+  height: 100%;
   transition: transform 0.1s linear; /* Smooth drag */
   position: relative;
   z-index: 2;
