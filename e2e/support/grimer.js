@@ -80,6 +80,9 @@ class Grimer {
     }, names)
     await this.openFolderButton.tap()
     await expect(this.photo.or(this.video)).toBeVisible()
+    if (await this.video.isVisible()) { // without its metadata a video does not have its real size yet
+      await expect.poll(() => this.video.evaluate((video) => video.readyState)).toBeGreaterThanOrEqual(1)
+    }
   }
 
   /** Names of the files that are really in the folder, sorted. */
