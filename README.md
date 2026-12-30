@@ -22,6 +22,7 @@ Every choice is saved as you make it. If the page is reloaded, or the phone clos
 - Only the last folder is remembered. *Open Folder* starts from the beginning and takes its place, even if you choose the same folder. When every file has been swiped and none is marked there is nothing left to resume.
 - What is saved is the list of the files already swiped (name, size, date and choice) and a reference to the folder. It stays in the browser, on your device, and clearing the browser data deletes it.
 - If the browser cannot save it, for example because the disk is full, everything else works as usual.
+- In an Incognito window do not use *Resume*: Chrome 153 crashes when it reads a saved folder there.
 
 ### The order of the photos
 

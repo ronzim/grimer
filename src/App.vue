@@ -79,7 +79,7 @@ const handleSelectFolder = opening(async () => {
 
 const handleResume = opening(async () => {
   // Again, because another tab may have changed it. It is quick: the permission needs a tap that has just happened
-  const session = savedSession.value = await loadSession()
+  const session = savedSession.value = await loadSession({ withFolder: true })
   if (!session) {
     alert('There is nothing to resume any more.')
     return

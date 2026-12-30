@@ -2,13 +2,14 @@ import { ref } from 'vue'
 
 /*
  * One saved session, to start again from where the user was when the app is closed:
- * { folder, sortOrder, judged: [{ name, size, lastModified, isMarked }] }, with the photos in the order they were judged.
- * It is always written whole, so what is on the disk is something that was on the screen, never a mix.
+ * { folder, folderName, sortOrder, judged: [{ name, size, lastModified, isMarked }] }, with the photos in the order they
+ * were judged. It is always written whole, so what is on the disk is something that was on the screen, never a mix.
  */
 
 const DB_NAME = 'grimer'
 const STORE = 'session'
-const KEY = 'last'
+const SESSION_KEY = 'last'
+const FOLDER_KEY = 'folder' // apart: in a private window Chrome 153 crashes when it reads a folder that was saved
 const VERSION = 1 // of the format: a session saved with another one is ignored
 const OPEN_TIMEOUT = 2000 // ms: the first screen waits for the saved session, but not forever
 
@@ -50,30 +51,44 @@ async function write(operation) {
   await written
 }
 
+const put = ({ folder, ...session }) => (store) => {
+  store.put(folder, FOLDER_KEY)
+  store.put({ version: VERSION, folderName: folder.name, ...session }, SESSION_KEY)
+}
+const clear = (store) => store.clear()
+
 /** Takes the place of the saved session; with null there is none any more. It never fails: at worst nothing is saved. */
 export async function saveSession(session) {
   const thisSave = ++lastSave
   pendingSaves.value++
   try {
-    await write((store) => session ? store.put({ version: VERSION, ...session }, KEY) : store.delete(KEY))
+    await write(session ? put(session) : clear)
   } catch (err) {
     console.warn('The choices are not saved:', err)
     // No session is better than an old one, where a photo that is no longer marked still is. It works on a full disk too
-    if (thisSave === lastSave) await write((store) => store.delete(KEY)).catch(() => {})
+    if (thisSave === lastSave) await write(clear).catch(() => {})
   } finally {
     pendingSaves.value--
   }
 }
 
-const isValid = (session) => session?.version === VERSION && session.folder?.kind === 'directory' &&
+const isValid = (session) => session?.version === VERSION &&
   Array.isArray(session.judged) && session.judged.every((photo) => typeof photo?.isMarked === 'boolean')
 
-/** The saved session, or null if there is none or it cannot be read. It never fails. */
-export async function loadSession() {
+/**
+ * The saved session, or null if there is none or it cannot be read. It never fails.
+ * The folder is there only when asked for, and only "Resume" does: opening the app must not depend on it.
+ */
+export async function loadSession({ withFolder = false } = {}) {
   try {
     const db = await connect()
-    const session = await resultOf(db.transaction(STORE).objectStore(STORE).get(KEY))
-    return isValid(session) ? session : null
+    const store = db.transaction(STORE).objectStore(STORE)
+    const [session, folder] = await Promise.all([
+      resultOf(store.get(SESSION_KEY)),
+      withFolder ? resultOf(store.get(FOLDER_KEY)) : null
+    ])
+    if (!isValid(session) || (withFolder && folder?.kind !== 'directory')) return null
+    return { ...session, folder }
   } catch (err) {
     console.warn('The saved session cannot be read:', err)
     return null

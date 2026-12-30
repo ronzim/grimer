@@ -89,3 +89,4 @@ Usare la cartella di prova del cestino. Provare le prime tre righe sia in Chrome
 | Con la sessione a metà: con un gestore di file cancellare una foto segnata e copiarne una nuova nella cartella, poi riprendere | Quella nuova si vede e non è segnata; le altre segnate lo sono ancora |
 | Lasciare Grimer in background per qualche ora, usando altre app, poi tornarci | Se la pagina si è ricaricata, "Resume" riporta allo stesso punto |
 | Con la cartella della fotocamera e almeno qualche centinaio di foto già giudicate: fare degli swipe veloci, senza spostare niente nel cestino | Gli swipe restano fluidi come all'inizio |
+| In una scheda in incognito, senza altro di importante aperto in Chrome: aprire la cartella di prova, fare una scelta, ricaricare la pagina; poi toccare "Resume" | Dopo la ricarica Grimer si apre normalmente. Annotare nella #12 se con "Resume" Chrome si chiude: succede con Chrome 153 su computer, per un suo difetto |

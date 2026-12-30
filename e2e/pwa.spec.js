@@ -1,4 +1,5 @@
 import { expect } from './support/grimer'
+import { inProfile } from './support/profile'
 import { test } from './support/site'
 
 const expectVersion = (page, version) => expect(page.locator('html')).toHaveAttribute('data-version', String(version))
@@ -76,7 +77,7 @@ test('manifest, icons and service worker are valid', async ({ page, site }) => {
 })
 
 test('Chrome accepts to install it', async ({ playwright, site }) => {
-  // The other tests run in a private window, which cannot install
+  // The browser of the other tests is a lighter one that never reports these errors, and a private window cannot install
   const context = await playwright.chromium.launchPersistentContext('', { channel: 'chromium' })
   const page = await context.newPage()
   await page.goto(site.url)
@@ -186,7 +187,7 @@ test('a new version found while picking a folder is applied when the first scree
   await expectVersion(page, 2)
 })
 
-test('a new version found while resuming waits: for the permission, and for what is being saved', async ({ page, site, grimer }) => {
+test.extend(inProfile)('a new version found while resuming waits: for the permission, and for what is being saved', async ({ page, site, grimer }) => {
   await grimer.open(['1.jpg'])
   await grimer.tapDelete()
   await expect(grimer.reviewTitle).toBeVisible()
@@ -210,12 +211,12 @@ test('a new version found while resuming waits: for the permission, and for what
   // The folder is empty: the first screen is back, but the session is still to be deleted
   const release = await page.evaluateHandle(() => {
     let isReleased = false
-    const { delete: remove } = IDBObjectStore.prototype
-    IDBObjectStore.prototype.delete = function (key) {
+    const { clear } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.clear = function () {
       const keepBusy = () => { if (!isReleased) this.count().onsuccess = keepBusy }
       keepBusy()
       this.transaction.commit = () => {} // it ends by itself when it has nothing more to do
-      return remove.call(this, key)
+      return clear.call(this)
     }
     return () => { isReleased = true }
   })

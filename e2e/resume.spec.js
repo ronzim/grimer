@@ -1,5 +1,7 @@
-import { devices } from '@playwright/test'
-import { driveApp, expect, pick, test } from './support/grimer'
+import { driveApp, expect, pick, test as grimerTest } from './support/grimer'
+import { inProfile } from './support/profile'
+
+const test = grimerTest.extend(inProfile)
 
 const PHOTOS = ['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg']
 const NOTHING_SAVED = 'Select a folder to start cleaning.'
@@ -71,29 +73,19 @@ test('reload midway, then "Resume": same photo, same marks, and only those photo
   await expectAt(grimer, fifth, '3 / 3', 0)
 })
 
-test('the browser is closed and opened again: the session is still there', async ({ playwright, baseURL }, testInfo) => {
-  // Not a private window, as in the other tests: it would lose everything
-  const openBrowser = async () => {
-    const context = await playwright.chromium.launchPersistentContext(testInfo.outputPath('profile'), {
-      ...devices['Pixel 7'], channel: 'chromium', baseURL, serviceWorkers: 'block'
-    })
-    return { context, grimer: await driveApp(context.pages()[0]) }
-  }
+test('the browser is closed and opened again: the session is still there', async ({ grimer, openBrowser }) => {
+  await grimer.open(PHOTOS)
+  const all = await grimer.contentOnDisk()
+  const [first, , third, fourth] = await grimer.folderOrder()
+  await grimer.tapDelete()
+  await grimer.tapKeep()
+  await grimer.tapDelete()
 
-  const before = await openBrowser()
-  await before.grimer.open(PHOTOS)
-  const all = await before.grimer.contentOnDisk()
-  const [first, , third, fourth] = await before.grimer.folderOrder()
-  await before.grimer.tapDelete()
-  await before.grimer.tapKeep()
-  await before.grimer.tapDelete()
-  await before.context.close()
-
-  const { context, grimer } = await openBrowser()
-  await grimer.resume()
-  await expectAt(grimer, fourth, '4 / 5', 2)
-  await moveToTrash(grimer, all, [first, third])
-  await context.close()
+  const context = await openBrowser()
+  const later = await driveApp(await context.newPage())
+  await later.resume()
+  await expectAt(later, fourth, '4 / 5', 2)
+  await moveToTrash(later, all, [first, third])
 })
 
 test('photos gone, replaced or added in the meantime are not marked, and the last two are shown', async ({ grimer, page }) => {
@@ -508,25 +500,24 @@ test('data of another version, or that makes no sense, is ignored and then repla
   const errors = []
   page.on('pageerror', (err) => errors.push(err))
 
-  /** Changes what is saved. It is given as text because it runs in the page. */
-  const changeSaved = (change) => page.evaluate((change) => new Promise((resolve, reject) => {
+  /** Changes what is saved. The change is given as text because it runs in the page. */
+  const changeSaved = (change, key = 'last') => page.evaluate(({ change, key }) => new Promise((resolve, reject) => {
     const request = indexedDB.open('grimer')
     request.onsuccess = () => {
       const transaction = request.result.transaction('session', 'readwrite')
       const store = transaction.objectStore('session')
-      const saved = store.get('last')
-      saved.onsuccess = () => store.put(new Function('saved', `return ${change}`)(saved.result), 'last')
+      const saved = store.get(key)
+      saved.onsuccess = () => store.put(new Function('saved', `return ${change}`)(saved.result), key)
       transaction.oncomplete = resolve
       transaction.onabort = () => reject(transaction.error)
     }
-  }), change)
+  }), { change, key })
 
   const changes = [
     '({ ...saved, version: 2 })',
     '({ ...saved, judged: [null] })',
     '({ ...saved, judged: [{ ...saved.judged[0], isMarked: "maybe" }] })',
     '({ ...saved, judged: 1 })',
-    '({ ...saved, folder: "Camera" })',
     '({ version: 1 })',
     '"text"'
   ]
@@ -540,9 +531,14 @@ test('data of another version, or that makes no sense, is ignored and then repla
     await expect(grimer.introText, change).toHaveText(NOTHING_SAVED)
     await expect(grimer.resumeButton).toBeHidden()
   }
-  await grimer.openFolderButton.tap()
+  await grimer.reopen()
   await grimer.tapKeep()
   await page.goto('')
   await expect(grimer.introText).toHaveText(summary(1, 0))
+
+  await changeSaved('"text"', 'folder')
+  await grimer.resumeButton.tap()
+  await expect.poll(() => grimer.dialogs).toEqual(['There is nothing to resume any more.'])
+  await expect(grimer.introText).toHaveText(NOTHING_SAVED)
   expect(errors).toEqual([])
 })

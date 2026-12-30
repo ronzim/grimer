@@ -19,7 +19,7 @@ const markedCount = computed(() => props.session?.judged.filter((photo) => photo
     <p v-if="session">{{ session.judged.length }} swiped so far, {{ markedCount }} marked for deletion.</p>
     <p v-else>Select a folder to start cleaning.</p>
     <div class="actions">
-      <button v-if="session" class="primary resume" @click="onResume">Resume {{ session.folder.name }}</button>
+      <button v-if="session" class="primary resume" @click="onResume">Resume {{ session.folderName }}</button>
       <div class="new-folder">
         <SortOrderSelect v-model="sortOrder" />
         <button :class="{ primary: !session }" @click="onSelectFolder">Open Folder</button>
