@@ -9,10 +9,30 @@ const waitUntilOfflineReady = (page) => page.waitForFunction(() => navigator.ser
 /** The user comes back to the app after a while: this is when it looks for a new version. */
 const returnToApp = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 
-/** Resolves when a new version has been downloaded and serves the page. The page itself may still run the old one. */
-const newVersionInCharge = (page) => page.evaluate(() => new Promise((resolve) => {
+/** Resolves when the next update ends: the new version is active, or it has been discarded. The page may still run the old one. */
+const updateEnded = (page) => page.evaluate(async () => {
+  const registration = await navigator.serviceWorker.getRegistration()
+  await new Promise((resolve) => {
+    registration.addEventListener('updatefound', () => {
+      const worker = registration.installing
+      worker.addEventListener('statechange', () => {
+        if (['activated', 'redundant'].includes(worker.state)) resolve()
+      })
+    })
+  })
+})
+
+/** Resolves when the next new version starts to serve the page. It is not active yet. */
+const newVersionTakesOver = (page) => page.evaluate(() => new Promise((resolve) => {
   navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true })
 }))
+
+/** A tap that does not wait for a page load in progress, as tap() does. */
+async function tapAtOnce(grimer, button) {
+  const { x, y, width, height } = await button.boundingBox()
+  await grimer.touch('touchStart', [x + width / 2, y + height / 2])
+  await grimer.touch('touchEnd')
+}
 
 /** Counts the times the page is loaded from now on. */
 function countLoads(page) {
@@ -46,6 +66,13 @@ test('manifest, icons and service worker are valid', async ({ page, site }) => {
   const registrations = await page.evaluate(async () =>
     (await navigator.serviceWorker.getRegistrations()).map(({ scope, active }) => ({ scope, script: active.scriptURL })))
   expect(registrations).toEqual([{ scope: site.url, script: `${site.url}sw.js` }])
+
+  // Every file saved for offline use is checked against the build
+  const savedFiles = (await (await page.request.get('sw.js')).text()).match(/{[^{}]*\burl:"[^{}]*}/g)
+  expect(savedFiles.filter((file) => !/integrity:"sha384-[^"]{64}"/.test(file))).toEqual([])
+  for (const file of ['index.html', 'manifest.webmanifest', ...manifest.icons.map((icon) => icon.src)]) {
+    expect(savedFiles).toContainEqual(expect.stringContaining(`url:"${file}"`))
+  }
 })
 
 test('Chrome accepts to install it', async ({ playwright, site }) => {
@@ -80,10 +107,10 @@ test('a new version found while choosing waits for the next start, and the choic
   const removed = [await grimer.tapDelete()]
   await grimer.tapKeep()
 
-  const updated = newVersionInCharge(page)
+  const ended = updateEnded(page)
   site.publishNewVersion()
   await returnToApp(page)
-  await updated
+  await ended
 
   removed.push(await grimer.tapDelete())
   await grimer.reviewButton.tap()
@@ -105,12 +132,12 @@ test('another tab that moves to the new version does not touch the choices of th
   const loads = countLoads(page)
   const removed = [await grimer.tapDelete()]
 
-  const updated = newVersionInCharge(page)
+  const ended = updateEnded(page)
   site.publishNewVersion()
   const otherTab = await page.context().newPage()
   await otherTab.goto('')
   await expectVersion(otherTab, 2)
-  await updated
+  await ended
   await page.bringToFront()
 
   removed.push(await grimer.tapDelete())
@@ -147,13 +174,73 @@ test('a new version found while picking a folder is applied when the first scree
   await grimer.openFolderButton.tap()
   await page.waitForFunction(() => window.cancelPicker)
 
-  const updated = newVersionInCharge(page)
+  const ended = updateEnded(page)
   site.publishNewVersion()
   await returnToApp(page)
-  await updated
+  await ended
   await page.waitForTimeout(300) // a wrong reload would happen now
   expect(loads.count).toBe(0)
 
   await page.evaluate(() => window.cancelPicker())
+  await expectVersion(page, 2)
+})
+
+test('a folder opened while a new version is taking over stays open, with its choices', async ({ page, site, grimer }) => {
+  await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+  await waitUntilOfflineReady(page)
+  await page.goto('') // first screen again: the photos are on the disk
+  const loads = countLoads(page)
+
+  const takenOver = newVersionTakesOver(page)
+  site.publishNewVersion({ activationTime: 1000 })
+  await returnToApp(page)
+  await takenOver
+  await tapAtOnce(grimer, grimer.openFolderButton)
+  await expect(grimer.photo).toBeVisible()
+  const removed = [await grimer.photoName()]
+  await tapAtOnce(grimer, grimer.deleteButton)
+  await expect(grimer.reviewButton).toBeVisible()
+
+  await waitUntilOfflineReady(page) // the new version is active
+  await page.waitForTimeout(300) // a wrong reload would happen now
+  expect(loads.count).toBe(0)
+  removed.push(await grimer.tapDelete())
+  await grimer.tapKeep()
+  expect(await grimer.reviewNames()).toEqual(removed)
+  await expectVersion(page, 1)
+})
+
+test('an update with an old index.html is refused: the app still starts, and is updated later', async ({ page, site, grimer }) => {
+  await grimer.open(['1.jpg'])
+  await waitUntilOfflineReady(page)
+
+  const ended = updateEnded(page)
+  site.publishNewVersion({ staleFile: 'index.html' })
+  await returnToApp(page)
+  await ended
+  await page.goto('')
+  await expect(grimer.openFolderButton).toBeVisible()
+  await expectVersion(page, 1)
+
+  site.completeDeploy()
+  await returnToApp(page)
+  await expectVersion(page, 2)
+  await expect(grimer.openFolderButton).toBeVisible()
+})
+
+test('a first visit in the middle of a deploy works, and offline use is ready from the next one', async ({ page, site, grimer }) => {
+  site.publishNewVersion({ staleFile: 'sw.js' })
+  await grimer.open(['1.jpg', '2.jpg'])
+  const removed = await grimer.tapDelete()
+  await grimer.tapKeep()
+  expect(await grimer.reviewNames()).toEqual([removed])
+  await page.waitForFunction(async () => !(await navigator.serviceWorker.getRegistration()))
+
+  site.completeDeploy()
+  await page.goto('')
+  await waitUntilOfflineReady(page)
+  await site.stop()
+  await page.goto('')
+  await expect(grimer.openFolderButton).toBeVisible()
   await expectVersion(page, 2)
 })
