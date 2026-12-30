@@ -74,3 +74,18 @@ Usare la cartella della fotocamera, se possibile con migliaia di foto: basta gua
 | Chiudere Chrome, riaprire Grimer e la stessa cartella | Le prime foto sono le stesse, nello stesso ordine. Se cambia, o segue i nomi e non le date, annotarlo nella #15: vorrebbe dire che Chrome non legge le date vere |
 | Scegliere "Oldest first", chiudere Grimer, riaprirlo e aprire la cartella | La scelta è rimasta e si parte dalla foto più vecchia |
 | Nella cartella di prova: ripristinare una foto dal cestino e riaprire la cartella | La foto è al suo posto; se è tra le più recenti, il browser l'ha copiata invece di spostarla: è un limite noto |
+
+## Riprendere la sessione (#12)
+
+Usare la cartella di prova del cestino. Provare le prime tre righe sia in Chrome sia nell'app installata.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Aprire la cartella, segnare due foto e tenerne una, poi chiudere Chrome (o l'app installata) dalle app recenti e riaprire Grimer | La schermata iniziale propone "Resume" con il nome della cartella, "3 swiped so far, 2 marked for deletion." |
+| Toccare "Resume" | Android chiede di nuovo il permesso, senza far scegliere la cartella; poi si vede la quarta foto, con "Review 2 marked", e la review mostra le due foto giuste. Annotare nella #12 se il permesso non viene chiesto, o se bisogna riscegliere la cartella |
+| Ripetere, ma negare il permesso | Un messaggio lo spiega e "Resume" resta; toccandolo di nuovo e accettando si riprende. Se dopo più rifiuti Android non chiede più niente, annotarlo nella #12 |
+| Fare una scelta e chiudere subito Grimer dalle app recenti, più volte. Lo stesso dopo "Undo" e dopo "Restore" nella review | Alla ripresa manca al massimo l'ultima cosa fatta; nessuna foto risulta segnata se non è stata scelta |
+| Chiudere Grimer mentre sposta nel cestino molte foto o un video grande, poi riprendere | Le foto già spostate sono in "Trash (N)", le altre sono ancora segnate, e nessuna foto manca |
+| Con la sessione a metà: con un gestore di file cancellare una foto segnata e copiarne una nuova nella cartella, poi riprendere | Quella nuova si vede e non è segnata; le altre segnate lo sono ancora |
+| Lasciare Grimer in background per qualche ora, usando altre app, poi tornarci | Se la pagina si è ricaricata, "Resume" riporta allo stesso punto |
+| Con la cartella della fotocamera e almeno qualche centinaio di foto già giudicate: fare degli swipe veloci, senza spostare niente nel cestino | Gli swipe restano fluidi come all'inizio |

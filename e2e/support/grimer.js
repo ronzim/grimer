@@ -50,6 +50,8 @@ class Grimer {
     this.backButton = page.getByRole('button', { name: 'Back to Swipe' })
     this.moveToTrashButton = page.getByRole('button', { name: 'Move to trash' })
     this.sortOrder = page.getByRole('combobox', { name: 'Photo order' })
+    this.resumeButton = page.getByRole('button', { name: /^Resume/ })
+    this.introText = page.locator('.intro-screen p')
     this.openFolderButton = page.getByRole('button', { name: 'Open Folder' })
     this.trashButton = page.getByRole('button', { name: /^Trash \(\d+\)$/ })
     this.trashTitle = page.getByRole('heading', { name: 'Trash', exact: true })
@@ -77,6 +79,17 @@ class Grimer {
   async reopen() {
     await this.page.goto('')
     await this.openFolderButton.tap()
+  }
+
+  /** Starts the app again and goes back to the session left halfway. */
+  async resume() {
+    await this.page.goto('')
+    await this.resumeButton.tap()
+  }
+
+  /** Deletes a photo from the folder, as another app would do. */
+  async removePhoto(name) {
+    await this.page.evaluate(async (name) => (await navigator.storage.getDirectory()).removeEntry(name), name)
   }
 
   /**

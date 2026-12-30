@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadSortOrder, readDates, saveSortOrder, sortByDate } from './photoOrder'
+import { loadSortOrder, readDetails, saveSortOrder, sortByDate } from './photoOrder'
 
-const file = (name, readDate = async () => 0) => ({ name, getFile: async () => ({ lastModified: await readDate() }) })
+const file = (name, readDate) => ({ name, getFile: async () => ({ size: 5, lastModified: await readDate() }) })
 
 /** Names of the photos after sorting them. Each photo is [name, date]. */
 const sortedNames = (photos, sortOrder) => {
   const files = photos.map(([name]) => ({ name }))
-  const dates = new Map(photos.flatMap(([, date], i) => date === undefined ? [] : [[files[i], date]]))
-  return sortByDate(files, dates, sortOrder).map(({ name }) => name)
+  const details = new Map(photos.flatMap(([, date], i) => date === undefined ? [] : [[files[i], { lastModified: date }]]))
+  return sortByDate(files, details, sortOrder).map(({ name }) => name)
 }
 
 describe('sortByDate', () => {
@@ -37,7 +37,7 @@ describe('sortByDate', () => {
 
   it('returns the same handles in a new list', () => {
     const files = [{ name: 'a.jpg' }, { name: 'b.jpg' }]
-    const sorted = sortByDate(files, new Map([[files[0], 1], [files[1], 2]]), 'newest')
+    const sorted = sortByDate(files, new Map([[files[0], { lastModified: 1 }], [files[1], { lastModified: 2 }]]), 'newest')
     expect(sorted[0]).toBe(files[1])
     expect(sorted[1]).toBe(files[0])
     expect(files.map(({ name }) => name)).toEqual(['a.jpg', 'b.jpg'])
@@ -48,10 +48,10 @@ describe('sortByDate', () => {
   })
 })
 
-describe('readDates', () => {
+describe('readDetails', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('reads the date of every file, many at a time but not all together', async () => {
+  it('reads name, size and date of every file, many at a time but not all together', async () => {
     let reading = 0
     let most = 0
     const files = Array.from({ length: 230 }, (_, i) => file(`${i}.jpg`, async () => {
@@ -60,21 +60,21 @@ describe('readDates', () => {
       reading--
       return i
     }))
-    const dates = await readDates(files)
-    expect(files.map((f) => dates.get(f))).toEqual(files.map((_, i) => i))
+    const details = await readDetails(files)
+    expect(files.map((f) => details.get(f))).toEqual(files.map((_, i) => ({ name: `${i}.jpg`, size: 5, lastModified: i })))
     expect(most).toBeGreaterThan(1)
     expect(most).toBeLessThan(files.length)
   })
 
-  it('goes on when a date cannot be read', async () => {
+  it('goes on when a file cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const files = [file('a.jpg', async () => 1), file('gone.jpg', () => Promise.reject(new Error('NotFoundError'))), file('b.jpg', async () => 2)]
-    const dates = await readDates(files)
-    expect([...dates.keys()].map(({ name }) => name).sort()).toEqual(['a.jpg', 'b.jpg'])
+    const details = await readDetails(files)
+    expect([...details.keys()].map(({ name }) => name).sort()).toEqual(['a.jpg', 'b.jpg'])
   })
 
   it('has nothing to read in an empty folder', async () => {
-    expect((await readDates([])).size).toBe(0)
+    expect((await readDetails([])).size).toBe(0)
   })
 })
 

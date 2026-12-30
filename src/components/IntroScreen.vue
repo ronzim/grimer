@@ -1,30 +1,44 @@
 <script setup>
+import { computed } from 'vue'
 import SortOrderSelect from './SortOrderSelect.vue'
 
-defineProps({
+const props = defineProps({
+  session: Object, // the one that can be resumed, or null
+  onResume: Function,
   onSelectFolder: Function
 })
 
-const sortOrder = defineModel('sortOrder', { type: String, required: true })
+const sortOrder = defineModel('sortOrder', { type: String, required: true }) // for "Open Folder": a session keeps its own
+
+const markedCount = computed(() => props.session?.judged.filter((photo) => photo.isMarked).length)
 </script>
 
 <template>
   <div class="intro-screen">
     <h1>Deleter</h1>
-    <p>Select a folder to start cleaning.</p>
-    <SortOrderSelect v-model="sortOrder" />
-    <button @click="onSelectFolder">Open Folder</button>
+    <p v-if="session">{{ session.judged.length }} swiped so far, {{ markedCount }} marked for deletion.</p>
+    <p v-else>Select a folder to start cleaning.</p>
+    <div class="actions">
+      <button v-if="session" class="primary resume" @click="onResume">Resume {{ session.folder.name }}</button>
+      <div class="new-folder">
+        <SortOrderSelect v-model="sortOrder" />
+        <button :class="{ primary: !session }" @click="onSelectFolder">Open Folder</button>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .intro-screen {
+  --gap: min(2rem, 5vh); /* less on a phone held sideways, or the button would be cut */
   display: flex;
   flex-direction: column;
-  gap: min(2rem, 5vh); /* less on a phone held sideways, or the button would be cut */
+  gap: var(--gap);
   align-items: center;
   justify-content: center;
   height: 100%;
+  box-sizing: border-box;
+  padding: 0 1rem;
 }
 
 h1 {
@@ -40,13 +54,40 @@ p {
   color: #888;
 }
 
+/* "Resume" is above on a phone, and on the left where there is no room above: held sideways */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.new-folder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  align-items: center;
+}
+
 button {
   font-size: 1.2rem;
   padding: 1rem 2rem;
   border-radius: var(--radius-lg);
+}
+
+.primary {
   background: var(--color-primary);
   color: white;
   border: none;
   box-shadow: 0 4px 12px rgba(100, 108, 255, 0.3);
+}
+
+.resume {
+  max-width: min(100%, 20rem); /* a folder can have a long name */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
