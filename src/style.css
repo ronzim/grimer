@@ -33,7 +33,7 @@ body {
   display: flex;
   place-items: center;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 #app {
@@ -41,7 +41,7 @@ body {
   max-width: 1280px;
   margin: 0 auto;
   text-align: center;
-  height: 100vh;
+  height: 100dvh; /* visible area only: 100vh also counts the space behind Chrome's address bar */
   display: flex;
   flex-direction: column;
 }

@@ -89,6 +89,7 @@ header {
 
 footer {
   padding: 1rem;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   background: var(--color-surface);
   display: flex;
   justify-content: space-between;
