@@ -1,13 +1,18 @@
 <script setup>
+import SortOrderSelect from './SortOrderSelect.vue'
+
 defineProps({
   onSelectFolder: Function
 })
+
+const sortOrder = defineModel('sortOrder', { type: String, required: true })
 </script>
 
 <template>
   <div class="intro-screen">
     <h1>Deleter</h1>
     <p>Select a folder to start cleaning.</p>
+    <SortOrderSelect v-model="sortOrder" />
     <button @click="onSelectFolder">Open Folder</button>
   </div>
 </template>
@@ -16,7 +21,7 @@ defineProps({
 .intro-screen {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: min(2rem, 5vh); /* less on a phone held sideways, or the button would be cut */
   align-items: center;
   justify-content: center;
   height: 100%;

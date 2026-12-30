@@ -23,3 +23,22 @@ test('the page may use the whole screen: without this, phones do not tell how ta
   await grimer.open(['1.jpg'])
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/)
 })
+
+test('on a phone held sideways the first and the last screen fit', async ({ grimer, page }) => {
+  await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+  await grimer.tapDelete()
+  await grimer.reviewButton.tap()
+  await grimer.moveToTrashButton.tap()
+  await grimer.tapDelete()
+  await grimer.tapKeep()
+  await grimer.backButton.tap()
+  await page.setViewportSize({ width: 800, height: 300 })
+  for (const item of [grimer.allDone, grimer.reviewAtEndButton, grimer.trashButton, grimer.sortOrder, grimer.openFolderButton]) {
+    await expect(item).toBeInViewport({ ratio: 1 })
+  }
+
+  await page.goto('')
+  for (const item of [page.getByRole('heading'), grimer.sortOrder, grimer.openFolderButton]) {
+    await expect(item).toBeInViewport({ ratio: 1 })
+  }
+})

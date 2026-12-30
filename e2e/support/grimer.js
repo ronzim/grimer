@@ -47,6 +47,7 @@ class Grimer {
     this.reviewItems = page.locator('.grid-item')
     this.backButton = page.getByRole('button', { name: 'Back to Swipe' })
     this.moveToTrashButton = page.getByRole('button', { name: 'Move to trash' })
+    this.sortOrder = page.getByRole('combobox', { name: 'Photo order' })
     this.openFolderButton = page.getByRole('button', { name: 'Open Folder' })
     this.trashButton = page.getByRole('button', { name: /^Trash \(\d+\)$/ })
     this.trashTitle = page.getByRole('heading', { name: 'Trash', exact: true })
@@ -79,6 +80,7 @@ class Grimer {
   /**
    * Adds one generated picture per name. The same name with another `hue` is a different picture.
    * Pictures are 400x600; with `scale` 20 they have 96 megapixels, and drawing one takes a while.
+   * Each one is newer than those before it, so the app shows them from the last one.
    */
   async addPhotos(names, { hue = 0, scale = 1, inTrash = false, page = this.page } = {}) {
     await page.evaluate(async ({ names, hue, scale, inTrash, trashFolder }) => {
@@ -110,9 +112,12 @@ class Grimer {
         const content = name.endsWith('.webm')
           ? await recordCanvas()
           : await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg'))
-        const writable = await (await folder.getFileHandle(name, { create: true })).createWritable()
+        const file = await folder.getFileHandle(name, { create: true })
+        const writable = await file.createWritable()
         await writable.write(content)
         await writable.close()
+        const { lastModified } = await file.getFile()
+        while (Date.now() <= lastModified) await new Promise((resolve) => setTimeout(resolve)) // a millisecond at most
       }
     }, { names, hue, scale, inTrash, trashFolder: TRASH_FOLDER })
   }
@@ -150,12 +155,14 @@ class Grimer {
     }, { inTrash, trashFolder: TRASH_FOLDER })
   }
 
-  /** Names of the photos in the order the app shows them, which is up to the browser. */
+  /** Names of the photos on the disk in the order the app should show them: from the newest, or by name with the same date. */
   folderOrder() {
     return this.page.evaluate(async () => {
-      const names = []
-      for await (const name of (await navigator.storage.getDirectory()).keys()) names.push(name)
-      return names
+      const files = []
+      for await (const entry of (await navigator.storage.getDirectory()).values()) {
+        if (entry.kind === 'file') files.push(await entry.getFile())
+      }
+      return files.sort((a, b) => b.lastModified - a.lastModified || (a.name < b.name ? -1 : 1)).map((file) => file.name)
     })
   }
 
@@ -199,7 +206,7 @@ class Grimer {
     return () => cdp.send('Storage.overrideQuotaForOrigin', { origin })
   }
 
-  /** Name of the photo on screen. The folder order is up to the browser: read it, do not assume it. */
+  /** Name of the photo on screen. */
   photoName() {
     return this.photo.getAttribute('alt')
   }

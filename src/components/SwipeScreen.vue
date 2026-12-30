@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, shallowRef } from 'vue'
 import MediaCard from './MediaCard.vue'
+import SortOrderSelect from './SortOrderSelect.vue'
 
 const props = defineProps({
   file: Object, // undefined when every file has been swiped
@@ -14,6 +15,8 @@ const props = defineProps({
   onOpenTrash: Function,
   onSelectFolder: Function
 })
+
+const sortOrder = defineModel('sortOrder', { type: String, required: true }) // for the next folder
 
 const SWIPE_THRESHOLD = 100 // px needed to choose
 const DIRECTION_THRESHOLD = 10 // px after which the gesture is horizontal or ignored
@@ -159,6 +162,7 @@ const goNext = () => {
       <h2>All Done!</h2>
       <button v-if="markedCount > 0" @click="onReview">Review Deletions</button>
       <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
+      <SortOrderSelect v-model="sortOrder" />
       <button @click="onSelectFolder">Open Folder</button>
     </div>
 
@@ -247,7 +251,7 @@ const goNext = () => {
 .empty-state {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: min(20px, 3vh); /* less on a phone held sideways, or the last button would be cut */
 }
 
 .controls {
