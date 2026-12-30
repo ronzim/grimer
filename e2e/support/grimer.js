@@ -23,7 +23,9 @@ class Grimer {
 
   constructor(page) {
     this.page = page
-    this.photo = page.locator('.card-wrapper').getByRole('img')
+    this.card = page.locator('.card-wrapper')
+    this.photo = this.card.getByRole('img')
+    this.video = this.card.locator('video')
     this.keepButton = page.getByRole('button', { name: 'Keep (Left)' })
     this.deleteButton = page.getByRole('button', { name: 'Delete (Right)' })
     this.reviewButton = page.getByRole('button', { name: /^Review \d+ marked$/ })
@@ -41,7 +43,7 @@ class Grimer {
     })
   }
 
-  /** Fills the folder with one generated picture per name, then opens it in the app. */
+  /** Fills the folder with one generated picture (or one-second video, for .webm) per name, then opens it in the app. */
   async open(names) {
     await this.page.goto('')
     await this.page.evaluate(async (names) => {
@@ -51,19 +53,33 @@ class Grimer {
       canvas.height = 600
       const ctx = canvas.getContext('2d')
       ctx.font = '60px sans-serif'
+      const recordCanvas = async () => {
+        const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' })
+        const recorded = new Promise((resolve) => { recorder.ondataavailable = (e) => resolve(e.data) })
+        recorder.start()
+        const start = performance.now()
+        while (performance.now() - start < 1000) {
+          ctx.fillRect(0, 0, 1, 1) // a still canvas records no frames
+          await new Promise(requestAnimationFrame)
+        }
+        recorder.stop()
+        return recorded
+      }
       for (const [i, name] of names.entries()) {
         ctx.fillStyle = `hsl(${i * 70}, 70%, 45%)`
         ctx.fillRect(0, 0, canvas.width, canvas.height)
         ctx.fillStyle = 'white'
         ctx.fillText(name, 40, 300)
-        const picture = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg'))
+        const content = name.endsWith('.webm')
+          ? await recordCanvas()
+          : await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg'))
         const writable = await (await folder.getFileHandle(name, { create: true })).createWritable()
-        await writable.write(picture)
+        await writable.write(content)
         await writable.close()
       }
     }, names)
     await this.openFolderButton.tap()
-    await expect(this.photo).toBeVisible()
+    await expect(this.photo.or(this.video)).toBeVisible()
   }
 
   /** Names of the files that are really in the folder, sorted. */
@@ -119,23 +135,42 @@ class Grimer {
 
   /**
    * One-finger horizontal swipe of `dx` pixels across the middle of the screen.
-   * It has the pace of a real finger: after an instant swipe Chromium ignores the next tap for a while.
+   * The finger stops for a moment before it is lifted.
    */
   async swipe(dx) {
     const { width, height } = this.page.viewportSize()
     const x = (width - dx) / 2
-    const y = height / 2
+    await this.drag([x, height / 2], [x + dx, height / 2], { pause: 100 })
+  }
+
+  /** One-finger drag from a point to another. The finger is lifted while it is still moving, unless there is a `pause`. */
+  async drag(from, to, { pause = 0 } = {}) {
+    await this.touch('touchStart', from)
+    await this.moveTouch([from], [to])
+    await this.page.waitForTimeout(pause)
+    await this.touch('touchEnd')
+  }
+
+  /** Moves the fingers that are down, in a straight line and at the pace of a real hand (about 170 ms). */
+  async moveTouch(from, to) {
     const steps = 8
-    const cdp = await this.page.context().newCDPSession(this.page)
-    const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
-    await touch('touchStart', [{ x, y }])
     for (let i = 1; i <= steps; i++) {
       await this.page.waitForTimeout(20)
-      await touch('touchMove', [{ x: x + (dx * i) / steps, y }])
+      await this.touch('touchMove', ...from.map(([x, y, id], finger) => [
+        x + ((to[finger][0] - x) * i) / steps,
+        y + ((to[finger][1] - y) * i) / steps,
+        id
+      ]))
     }
-    await this.page.waitForTimeout(100)
-    await touch('touchEnd', [])
-    await cdp.detach()
+  }
+
+  /**
+   * Raw touch event. Each point is [x, y, finger], where `finger` is a number, needed only with more than one.
+   * List all the fingers that are down; for touchEnd only the ones to lift, or none to lift them all.
+   */
+  async touch(type, ...points) {
+    this.cdp ??= await this.page.context().newCDPSession(this.page)
+    await this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id = 0]) => ({ x, y, id })) })
   }
 
   /** Simulates the space taken by the system bar at the bottom of the screen. */
