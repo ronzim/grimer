@@ -42,6 +42,7 @@ class Grimer {
     this.deleteButton = page.getByRole('button', { name: 'Delete (Right)' })
     this.undoButton = page.getByRole('button', { name: 'Undo' })
     this.counter = page.locator('.counter')
+    this.skipped = page.getByText(/^Skipped \d+ files?: /)
     this.reviewButton = page.getByRole('button', { name: /^Review \d+ marked$/ })
     this.allDone = page.getByRole('heading', { name: 'All Done!' })
     this.reviewAtEndButton = page.getByRole('button', { name: 'Review Deletions' })
@@ -65,7 +66,7 @@ class Grimer {
     })
   }
 
-  /** Fills the folder with one generated picture (or one-second video, for .webm) per name, then opens it in the app. */
+  /** Fills the folder with one generated picture (or one-second video, for .webm, .mov and .3gp) per name, then opens it in the app. */
   async open(names, options) {
     await this.page.goto('')
     await this.addPhotos(names, options)
@@ -111,7 +112,7 @@ class Grimer {
         ctx.fillRect(0, 0, canvas.width, canvas.height)
         ctx.fillStyle = 'white'
         ctx.fillText(name, 40, 300)
-        const content = name.endsWith('.webm')
+        const content = /\.(webm|mov|3gp)$/i.test(name)
           ? await recordCanvas()
           : await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg'))
         const file = await folder.getFileHandle(name, { create: true })
@@ -122,6 +123,18 @@ class Grimer {
         while (Date.now() <= lastModified) await new Promise((resolve) => setTimeout(resolve)) // a millisecond at most
       }
     }, { names, hue, scale, inTrash, trashFolder: TRASH_FOLDER })
+  }
+
+  /** Adds a file with this content, a text or an array of bytes, or replaces the one with the same name. */
+  async addFile(name, content) {
+    await this.page.evaluate(async ({ name, content }) => {
+      const file = await (await navigator.storage.getDirectory()).getFileHandle(name, { create: true })
+      const writable = await file.createWritable()
+      await writable.write(typeof content === 'string' ? content : new Uint8Array(content))
+      await writable.close()
+      const { lastModified } = await file.getFile()
+      while (Date.now() <= lastModified) await new Promise((resolve) => setTimeout(resolve)) // as in addPhotos()
+    }, { name, content: typeof content === 'string' ? content : [...content] })
   }
 
   /** Replaces a photo in the trash with another one that has the same name and size. */

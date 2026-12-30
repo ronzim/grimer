@@ -13,7 +13,7 @@ const videoTurn = createTurns(1)
  * thumbnail is from the screen: the nearest come first.
  */
 export function createThumbnail(fileHandle, size, { signal, getDistance }) {
-  const [inTurn, draw] = isVideo(fileHandle.name) ? [videoTurn, drawVideo] : [photoTurn, drawPhoto]
+  const [inTurn, draw] = isVideo(fileHandle) ? [videoTurn, drawVideo] : [photoTurn, drawPhoto]
   return inTurn(async () => {
     const file = await fileHandle.getFile() // only now: while it was waiting, the file may have changed
     signal.throwIfAborted()
@@ -59,8 +59,11 @@ export function createTurns(limit) {
   }
 }
 
-/** The browser decodes in the background, turns the photo as its EXIF data says and keeps only the resized copy. */
-async function drawPhoto(file, size, signal) {
+/**
+ * Resolves to an ImageBitmap of the photo, or rejects if there is nothing to show. The browser decodes in the
+ * background, turns the photo as its EXIF data says and keeps only the resized copy.
+ */
+export async function drawPhoto(file, size, signal) {
   let bitmap
   try {
     bitmap = await createImageBitmap(file, { resizeWidth: size, resizeQuality: 'medium' })
@@ -88,7 +91,7 @@ async function drawIncompletePhoto(file, size, signal) {
     await nextEvent(image, 'load', signal)
     const canvas = drawElement(image, image.naturalWidth, image.naturalHeight, size)
     const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
-    // It happens with WebP: then the name says more than an empty card
+    // It happens with WebP and AVIF: then the name says more than an empty card
     if (!new Uint32Array(data.buffer).some((pixel) => pixel !== 0)) throw new Error('Nothing to show in the file')
     return canvas.transferToImageBitmap()
   } finally {
