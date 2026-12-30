@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMover, freeName, listTrash, nameKey, openTrash, sameContent, totalSize } from './trash'
+import { createMover, freeName, listTrash, nameKey, openTrash, readStamps, sameContent, totalSize } from './trash'
 
 const error = (name) => Object.assign(new Error(name), { name })
 
@@ -30,6 +30,10 @@ class FakeFolder {
       this.folders.set(name, new FakeFolder())
     }
     return this.folders.get(name)
+  }
+
+  async removeEntry(name) {
+    if (!this.files.delete(name)) throw error('NotFoundError')
   }
 
   async contents() {
@@ -225,6 +229,33 @@ describe('createMover', () => {
       await expectUntouched()
     })
 
+    it.each([
+      ['size', new File(['new'], 'a.jpg', { lastModified: 1 })],
+      ['date', new File(['N'], 'a.jpg', { lastModified: 2 })]
+    ])('the original changes after it was copied (other %s): it stays and the copy is removed', async (_, changed) => {
+      const original = new File(['A'], 'a.jpg', { lastModified: 1 })
+      original.slice = (...args) => { // called by the comparison
+        from.files.set('a.jpg', changed)
+        return Blob.prototype.slice.apply(original, args)
+      }
+      from.files.set('a.jpg', original)
+      await expect((await createMover(to))(handle)).rejects.toThrow('has changed')
+      expect(from.files.get('a.jpg')).toBe(changed)
+      expect(await to.contents()).toEqual({ 'z.jpg': 'Z' })
+    })
+
+    it('the copy is removed even where handles have no remove()', async () => {
+      const { getFileHandle } = to
+      to.getFileHandle = async function (...args) {
+        return Object.assign(await getFileHandle.apply(this, args), {
+          remove: undefined,
+          createWritable: () => Promise.reject(error('QuotaExceededError'))
+        })
+      }
+      await expect((await createMover(to))(handle)).rejects.toThrow('QuotaExceededError')
+      await expectUntouched()
+    })
+
     it('the original is gone although its removal failed: the verified copy is kept', async () => {
       handle.remove = async () => {
         from.files.delete('a.jpg')
@@ -278,6 +309,19 @@ describe('trash folder', () => {
   it('does not hide the error when it cannot be read', async () => {
     const folder = { getDirectoryHandle: () => Promise.reject(error('NotAllowedError')) }
     await expect(listTrash(folder)).rejects.toThrow('NotAllowedError')
+  })
+
+  it('tells a file from another one with the same name', async () => {
+    const folder = new FakeFolder()
+    const read = async (content, lastModified) => {
+      folder.files.set('a.jpg', new File([content], 'a.jpg', { lastModified }))
+      return (await readStamps([await folder.getFileHandle('a.jpg')])).get('a.jpg')
+    }
+    const stamp = await read('A', 1)
+    expect(await read('A', 1)).toBe(stamp)
+    expect(await read('AA', 1)).not.toBe(stamp)
+    expect(await read('B', 2)).not.toBe(stamp)
+    expect(await readStamps([new FakeHandle(folder, 'gone.jpg')])).toEqual(new Map([['gone.jpg', null]]))
   })
 
   it('adds up the sizes, skipping the files that are gone', async () => {

@@ -36,6 +36,15 @@ export async function totalSize(files) {
   return sizes.reduce((total, size) => total + size, 0)
 }
 
+/** By name, what changes when a file is replaced or modified. null when it cannot be read. */
+export async function readStamps(files) {
+  return new Map(await Promise.all(files.map(async (handle) => [handle.name, await readStamp(handle).catch(() => null)])))
+}
+
+export const readStamp = async (handle) => stampOf(await handle.getFile())
+
+const stampOf = (file) => `${file.size} ${file.lastModified}`
+
 /**
  * Returns a function that moves one file into the folder, and resolves to its new handle.
  * It never overwrites: when the name is in use the file becomes "photo (1).jpg".
@@ -110,6 +119,7 @@ async function moveDirectly(handle, folder, newName) {
 /** Removes the original only when its copy is on the disk and has the same content. */
 async function moveByCopy(handle, folder, newName) {
   const original = await handle.getFile()
+  // If the app is closed before the end this file stays, usually empty, in the trash or in the user's folder
   const copy = await folder.getFileHandle(newName, { create: true })
   // Not empty: another app has created it since the name was checked. It is not ours to write or remove
   if ((await copy.getFile()).size > 0) throw new Error(`${newName} is already in use`)
@@ -118,11 +128,13 @@ async function moveByCopy(handle, folder, newName) {
     await original.stream().pipeTo(await copy.createWritable())
     if (!(await sameContent(original, await copy.getFile()))) throw new Error('The copy is different from the original')
     isVerified = true
+    if (await readStamp(handle) !== stampOf(original)) throw new Error('The original has changed since it was copied')
     await handle.remove()
   } catch (err) {
     // The copy can go only if the original is certainly there. When it cannot tell, isMissing() rejects and both stay
     const isOriginalMissing = await isMissing(handle)
-    if (!isOriginalMissing) await copy.remove().catch((e) => console.warn('Copy left behind:', copy.name, e))
+    // By name is fine: the check above made sure that the file with this name is the one created here
+    if (!isOriginalMissing) await folder.removeEntry(copy.name).catch((e) => console.warn('Copy left behind:', copy.name, e))
     if (!isOriginalMissing || !isVerified) throw err
   }
   return copy
