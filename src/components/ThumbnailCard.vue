@@ -17,9 +17,10 @@ const canvas = ref(null)
 const state = ref('loading') // loading, loaded, failed
 const isNear = ref(false) // to what is on screen: only then the thumbnail is in memory
 
-watch(() => props.scroller, (scroller, _, onCleanup) => {
+// Once both are in the page: with the first cards the scroller comes last, but a card can be added when it is already there
+watch(() => card.value && props.scroller, (scroller, _, onCleanup) => {
   if (scroller) onCleanup(watchProximity(card.value, scroller, (value) => { isNear.value = value }))
-}, { immediate: true, flush: 'post' })
+}, { flush: 'post' })
 
 const draw = (bitmap) => {
   canvas.value.width = bitmap.width

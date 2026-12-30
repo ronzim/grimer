@@ -60,13 +60,40 @@ export function createTurns(limit) {
 }
 
 /** The browser decodes in the background, turns the photo as its EXIF data says and keeps only the resized copy. */
-async function drawPhoto(file, size) {
-  const bitmap = await createImageBitmap(file, { resizeWidth: size, resizeQuality: 'medium' })
+async function drawPhoto(file, size, signal) {
+  let bitmap
+  try {
+    bitmap = await createImageBitmap(file, { resizeWidth: size, resizeQuality: 'medium' })
+  } catch {
+    signal.throwIfAborted()
+    return drawIncompletePhoto(file, size, signal)
+  }
   if (bitmap.height <= size) return bitmap
   try { // the proportions are known only now: a long screenshot would be much bigger than its tile
     return await createImageBitmap(bitmap, { resizeHeight: size, resizeQuality: 'medium' })
   } finally {
     bitmap.close()
+  }
+}
+
+/**
+ * createImageBitmap() refuses a file with even a few bytes missing, while an <img>, and so the swipe, shows what there
+ * is: who chose that photo there must recognize it here. Only for these files, because it decodes in the foreground.
+ */
+async function drawIncompletePhoto(file, size, signal) {
+  const image = new Image()
+  const url = URL.createObjectURL(file)
+  try {
+    image.src = url
+    await nextEvent(image, 'load', signal)
+    const canvas = drawElement(image, image.naturalWidth, image.naturalHeight, size)
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+    // It happens with WebP: then the name says more than an empty card
+    if (!new Uint32Array(data.buffer).some((pixel) => pixel !== 0)) throw new Error('Nothing to show in the file')
+    return canvas.transferToImageBitmap()
+  } finally {
+    image.removeAttribute('src')
+    URL.revokeObjectURL(url)
   }
 }
 
@@ -84,13 +111,7 @@ async function drawVideo(file, size, signal) {
     // Without a seek, a phone that saves data may never read a frame. The first one is what the swipe shows
     video.currentTime = 0
     await nextEvent(video, 'seeked', limit)
-
-    const scale = size / Math.max(video.videoWidth, video.videoHeight)
-    const canvas = new OffscreenCanvas(Math.ceil(video.videoWidth * scale), Math.ceil(video.videoHeight * scale))
-    const context = canvas.getContext('2d')
-    context.imageSmoothingQuality = 'medium'
-    context.drawImage(video, 0, 0, canvas.width, canvas.height)
-    return canvas.transferToImageBitmap()
+    return drawElement(video, video.videoWidth, video.videoHeight, size).transferToImageBitmap()
   } finally {
     video.removeAttribute('src')
     video.load() // frees the player now, not when the memory is cleaned up
@@ -98,11 +119,21 @@ async function drawVideo(file, size, signal) {
   }
 }
 
-function nextEvent(video, type, signal) {
+/** Returns a canvas with what an <img> or a <video> of these dimensions shows, at most `size` pixels per side. */
+function drawElement(element, width, height, size) {
+  const scale = size / Math.max(width, height)
+  const canvas = new OffscreenCanvas(Math.ceil(width * scale), Math.ceil(height * scale))
+  const context = canvas.getContext('2d')
+  context.imageSmoothingQuality = 'medium'
+  context.drawImage(element, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
+function nextEvent(element, type, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
-    video.addEventListener(type, resolve, { once: true })
-    video.addEventListener('error', () => reject(video.error), { once: true })
+    element.addEventListener(type, resolve, { once: true })
+    element.addEventListener('error', () => reject(element.error ?? new Error('The file cannot be read')), { once: true })
     signal.addEventListener('abort', () => reject(signal.reason), { once: true })
   })
 }

@@ -5,7 +5,8 @@ test.beforeEach(async ({ page }) => {
   errors = []
   page.on('pageerror', (err) => errors.push(err.message)) // unhandled rejections too
   page.on('console', (message) => {
-    if (message.type() === 'error' && !message.text().startsWith('Error making the thumbnail')) errors.push(message.text())
+    const isExpected = /^(Error making the thumbnail|Failed to process): /.test(message.text()) // the app tells the user
+    if (message.type() === 'error' && !isExpected) errors.push(message.text())
   })
   await recordWork(page)
 })
@@ -307,6 +308,75 @@ test('files that cannot be shown have their name and can be restored, and do not
   await grimer.trashItems.filter({ hasText: 'Cannot show broken.webm' }).getByRole('button', { name: 'Restore' }).tap()
   await expect(grimer.trashItems).toHaveCount(3)
   expect(await grimer.contentOnDisk()).toEqual(pick(all, ['broken.webm']))
+})
+
+test('a photo with some bytes missing is shown as in the swipe, or has its name if nothing of it can be seen', async ({ grimer, page }) => {
+  const files = { 'end.jpg': ['red', 1], 'half.jpg': ['lime', 0.5], 'most.png': ['blue', 0.9], 'end.webp': ['red', 1] }
+  await openTrashWith(grimer, () => page.evaluate(async ({ files, trashFolder }) => {
+    const trash = await (await navigator.storage.getDirectory()).getDirectoryHandle(trashFolder)
+    for (const [name, [color, part]] of Object.entries(files)) {
+      const canvas = new OffscreenCanvas(400, 600)
+      const context = canvas.getContext('2d')
+      context.fillStyle = color
+      context.fillRect(0, 0, 400, 600)
+      const content = await canvas.convertToBlob({ type: `image/${name.split('.')[1].replace('jpg', 'jpeg')}` })
+      const writable = await (await trash.getFileHandle(name, { create: true })).createWritable()
+      await writable.write(content.slice(0, Math.floor(content.size * part) - 2))
+      await writable.close()
+    }
+  }, { files, trashFolder: TRASH_FOLDER }))
+
+  await expect(grimer.trashItems.filter({ hasText: 'Cannot show end.webp' })).toHaveCount(1)
+  for (const name of ['end.jpg', 'half.jpg', 'most.png']) {
+    await expect(card(grimer, name).locator('.media-card')).toHaveText('')
+    expect(await colorsOf(grimer, name, [[0.5, 0.1]]), name).toEqual([files[name][0]])
+  }
+  await expectAllReleased(page)
+})
+
+test.describe('after an operation that fails, the photos still in the trash are shown again', () => {
+  const colors = { '1.jpg': 'red', '2.jpg': 'yellow', '3.jpg': 'lime' }
+
+  test.beforeEach(async ({ grimer }) => {
+    await openTrashWith(grimer, () => grimer.addPhotos(Object.keys(colors), { inTrash: true }))
+    await expectShown(grimer, colors)
+  })
+
+  /** Checks that these are the cards, each one with its photo. */
+  async function expectShown(grimer, colors) {
+    const names = Object.keys(colors)
+    await expect(grimer.emptyTrashButton).toBeEnabled() // the operation is over, and these are the cards made after it
+    await expect(grimer.trashItems.locator('.media-card')).toHaveText(names.map(() => ''))
+    expect((await grimer.trashNames()).sort()).toEqual(names)
+    for (const name of names) expect(await colorsOf(grimer, name, [[0.5, 0.1]]), name).toEqual([colors[name]])
+  }
+
+  test('"Empty trash" when a photo has been replaced: the new one is there to be checked', async ({ grimer }) => {
+    await grimer.addPhotos(['2.jpg'], { hue: 240, inTrash: true })
+    const all = await grimer.trashOnDisk()
+    await grimer.emptyTrashButton.tap()
+    await expect.poll(() => grimer.dialogs.at(-1)).toBe('The trash has changed, so nothing was deleted. Check it and try again.')
+    await expectShown(grimer, { ...colors, '2.jpg': 'blue' })
+    expect(await grimer.trashOnDisk()).toEqual(all)
+    expect(await grimer.contentOnDisk()).toEqual({})
+  })
+
+  test('"Restore" and "Restore all" with a file in use', async ({ grimer }) => {
+    const all = await grimer.trashOnDisk()
+    const unlock = await grimer.lockFile('2.jpg', { inTrash: true })
+    await grimer.restoreButton('2.jpg').tap()
+    await expect.poll(() => grimer.dialogs.at(-1)).toBe('Restored 0 files. Failed: 1')
+    await expectShown(grimer, colors)
+    expect(await grimer.trashOnDisk()).toEqual(all)
+    expect(await grimer.contentOnDisk()).toEqual({})
+
+    await grimer.restoreAllButton.tap()
+    await expect.poll(() => grimer.dialogs.at(-1)).toBe('Restored 2 files. Failed: 1')
+    await expectShown(grimer, { '2.jpg': 'yellow' })
+    expect(await grimer.trashOnDisk()).toEqual(pick(all, ['2.jpg']))
+    expect(await grimer.contentOnDisk()).toEqual(pick(all, ['1.jpg', '3.jpg']))
+    await unlock()
+  })
 })
 
 test('"Restore" and "Back" work while the thumbnails are being made, and nothing stays in memory', async ({ grimer, page }) => {
