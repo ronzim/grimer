@@ -14,7 +14,6 @@ const props = defineProps({
 const xOffset = ref(0)
 const isDragging = ref(false)
 const startX = ref(0)
-const screenWidth = window.innerWidth
 
 // Swipe thresholds
 const SWIPE_THRESHOLD = 100

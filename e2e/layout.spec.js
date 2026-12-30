@@ -1,0 +1,16 @@
+import { expect, test } from './support/grimer'
+
+for (const inset of [0, 48]) {
+  test(`bottom buttons stay above a ${inset}px system bar`, async ({ grimer }) => {
+    await grimer.open(['1.jpg', '2.jpg'])
+    await grimer.setBottomInset(inset)
+    const spaceBelow = (button) => button.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom)
+
+    await expect.poll(() => spaceBelow(grimer.keepButton)).toBeGreaterThanOrEqual(inset + 10)
+    await expect.poll(() => spaceBelow(grimer.deleteButton)).toBeGreaterThanOrEqual(inset + 10)
+
+    await grimer.tapDelete()
+    await grimer.reviewButton.tap()
+    await expect.poll(() => spaceBelow(grimer.deleteForeverButton)).toBeGreaterThanOrEqual(inset + 10)
+  })
+}

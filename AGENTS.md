@@ -29,7 +29,13 @@ npm install
 npm run dev       # http://localhost:5173/grimer/
 npm run build
 npm run preview
+npm run lint
+npm test -- --run  # unit test (Vitest), accanto al codice: src/**/*.test.js
+npm run e2e        # Playwright in e2e/, fa da sé la build; con trace: npm run e2e -- --trace on
 ```
+- Helper e2e in `e2e/support/grimer.js`: cartella vera nell'Origin Private File System, swipe, dialoghi, file rimasti sul disco.
+- `@playwright/test` resta alla versione esatta preinstallata nelle sessioni cloud (oggi 1.63.0): lì non serve `playwright install`.
+- Le stesse verifiche girano in CI (`.github/workflows/ci.yml`) su ogni PR e ogni push su `main`.
 
 ## Deploy
 GitHub Pages (`.github/workflows/deploy.yml`): **ogni push su `main` va subito in produzione**.
@@ -44,7 +50,7 @@ GitHub Pages (`.github/workflows/deploy.yml`): **ogni push su `main` va subito i
 - **Da sessione cloud** il Project non è raggiungibile: la coda sono le etichette di priorità, poi il numero di issue, e lo stato è nelle label `agent-wip`, `needs-input`, `escalated`. Vale la skill in `.claude/skills/next-task/`; le colonne del Project non vengono aggiornate.
 
 ### Comandi di verifica
-<!-- eseguiti in ordine, tutti devono passare. Fino alla #3 esiste solo il build; typecheck dopo la #24 -->
+<!-- eseguiti in ordine, tutti devono passare; typecheck dopo la #24 -->
 - `npm run lint`
 - `npm test -- --run`
 - `npm run build`
