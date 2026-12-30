@@ -1,10 +1,11 @@
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
+import { ref, onMounted, reactive, computed } from 'vue'
 import IntroScreen from './components/IntroScreen.vue'
 import ErrorModal from './components/ErrorModal.vue'
 import SwipeScreen from './components/SwipeScreen.vue'
 import ReviewScreen from './components/ReviewScreen.vue'
 import { scanDirectory } from './utils/fileScanner'
+import { applyUpdatesWhen } from './utils/pwa'
 
 const isSupported = ref(true)
 const currentView = ref('intro') // intro, swiping, review
@@ -12,6 +13,7 @@ const files = ref([])
 const currentIndex = ref(0) // position in files; files.length means all swiped
 const markedFiles = reactive(new Set())
 const isLoading = ref(false)
+const isSelecting = ref(false) // from the tap on "Open Folder" until the folder is open
 
 onMounted(() => {
   if (!('showDirectoryPicker' in window)) {
@@ -19,7 +21,10 @@ onMounted(() => {
   }
 })
 
+applyUpdatesWhen(computed(() => currentView.value === 'intro' && !isSelecting.value))
+
 const handleSelectFolder = async () => {
+  isSelecting.value = true
   try {
     const handle = await window.showDirectoryPicker({ mode: 'readwrite' })
     isLoading.value = true
@@ -40,6 +45,8 @@ const handleSelectFolder = async () => {
       console.error('Error selecting folder:', err)
       alert('Failed to access folder.')
     }
+  } finally {
+    isSelecting.value = false
   }
 }
 
