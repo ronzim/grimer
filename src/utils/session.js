@@ -65,13 +65,15 @@ export async function saveSession(session) {
   }
 }
 
+const isValid = (session) => session?.version === VERSION && session.folder?.kind === 'directory' &&
+  Array.isArray(session.judged) && session.judged.every((photo) => typeof photo?.isMarked === 'boolean')
+
 /** The saved session, or null if there is none or it cannot be read. It never fails. */
 export async function loadSession() {
   try {
     const db = await connect()
     const session = await resultOf(db.transaction(STORE).objectStore(STORE).get(KEY))
-    const isValid = session?.version === VERSION && session.folder?.kind === 'directory' && Array.isArray(session.judged)
-    return isValid ? session : null
+    return isValid(session) ? session : null
   } catch (err) {
     console.warn('The saved session cannot be read:', err)
     return null

@@ -1,4 +1,5 @@
-import { expect, pick, test } from './support/grimer'
+import { devices } from '@playwright/test'
+import { driveApp, expect, pick, test } from './support/grimer'
 
 const PHOTOS = ['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg']
 const NOTHING_SAVED = 'Select a folder to start cleaning.'
@@ -68,6 +69,31 @@ test('reload midway, then "Resume": same photo, same marks, and only those photo
   await expectAt(grimer, fifth, '5 / 5', 2)
   await moveToTrash(grimer, all, [first, second])
   await expectAt(grimer, fifth, '3 / 3', 0)
+})
+
+test('the browser is closed and opened again: the session is still there', async ({ playwright, baseURL }, testInfo) => {
+  // Not a private window, as in the other tests: it would lose everything
+  const openBrowser = async () => {
+    const context = await playwright.chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+      ...devices['Pixel 7'], channel: 'chromium', baseURL, serviceWorkers: 'block'
+    })
+    return { context, grimer: await driveApp(context.pages()[0]) }
+  }
+
+  const before = await openBrowser()
+  await before.grimer.open(PHOTOS)
+  const all = await before.grimer.contentOnDisk()
+  const [first, , third, fourth] = await before.grimer.folderOrder()
+  await before.grimer.tapDelete()
+  await before.grimer.tapKeep()
+  await before.grimer.tapDelete()
+  await before.context.close()
+
+  const { context, grimer } = await openBrowser()
+  await grimer.resume()
+  await expectAt(grimer, fourth, '4 / 5', 2)
+  await moveToTrash(grimer, all, [first, third])
+  await context.close()
 })
 
 test('photos gone, replaced or added in the meantime are not marked, and the last two are shown', async ({ grimer, page }) => {
@@ -176,6 +202,7 @@ test.describe('the app is closed right after', () => {
       const otherTab = await context.newPage()
       await otherTab.goto('')
       textInOtherTab = await otherTab.locator('.intro-screen p').textContent()
+      await otherTab.close() // the photos of a tab in the background are never drawn
     }
     await grimer.moveToTrashButton.tap()
     await expect(grimer.reviewTitle).toBeHidden()
@@ -480,9 +507,6 @@ test('data of another version, or that makes no sense, is ignored and then repla
   await grimer.open(PHOTOS)
   const errors = []
   page.on('pageerror', (err) => errors.push(err))
-  await grimer.tapDelete()
-  await page.goto('')
-  await expect(grimer.introText).toHaveText(summary(1, 1))
 
   /** Changes what is saved. It is given as text because it runs in the page. */
   const changeSaved = (change) => page.evaluate((change) => new Promise((resolve, reject) => {
@@ -497,10 +521,23 @@ test('data of another version, or that makes no sense, is ignored and then repla
     }
   }), change)
 
-  for (const change of ['({ ...saved, version: 2 })', '({ version: 1 })', '"text"', '({ version: 1, folder: "Camera", judged: [] })']) {
+  const changes = [
+    '({ ...saved, version: 2 })',
+    '({ ...saved, judged: [null] })',
+    '({ ...saved, judged: [{ ...saved.judged[0], isMarked: "maybe" }] })',
+    '({ ...saved, judged: 1 })',
+    '({ ...saved, folder: "Camera" })',
+    '({ version: 1 })',
+    '"text"'
+  ]
+  for (const change of changes) {
+    await grimer.reopen()
+    await grimer.tapDelete()
+    await page.goto('')
+    await expect(grimer.introText).toHaveText(summary(1, 1))
     await changeSaved(change)
     await page.goto('')
-    await expect(grimer.introText).toHaveText(NOTHING_SAVED)
+    await expect(grimer.introText, change).toHaveText(NOTHING_SAVED)
     await expect(grimer.resumeButton).toBeHidden()
   }
   await grimer.openFolderButton.tap()

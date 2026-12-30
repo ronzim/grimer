@@ -76,7 +76,7 @@ test('manifest, icons and service worker are valid', async ({ page, site }) => {
 })
 
 test('Chrome accepts to install it', async ({ playwright, site }) => {
-  // The browser of the other tests is a lighter one that never reports these errors, and a private window cannot install
+  // The other tests run in a private window, which cannot install
   const context = await playwright.chromium.launchPersistentContext('', { channel: 'chromium' })
   const page = await context.newPage()
   await page.goto(site.url)

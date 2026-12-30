@@ -16,7 +16,9 @@ export default defineConfig({
     screenshot: 'only-on-failure'
   },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] } }
+    // Not the lighter browser that Playwright uses by default: in a private window, as in the tests, it crashes when
+    // a page reads a folder saved in IndexedDB (src/utils/session.js)
+    { name: 'phone', use: { ...devices['Pixel 7'], channel: 'chromium' } }
   ],
   webServer: {
     // Always a fresh build, so the tests never run on an old one

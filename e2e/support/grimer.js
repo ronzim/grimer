@@ -13,16 +13,19 @@ export const pick = (content, names) => Object.fromEntries(names.map((name) => [
  * the test's own browser context, so every test starts clean and deletions are real.
  */
 export const test = base.extend({
-  grimer: async ({ page }, use) => {
-    await page.addInitScript(() => {
-      window.showDirectoryPicker = (options) => {
-        window.pickerOptions = options
-        return navigator.storage.getDirectory()
-      }
-    })
-    await use(new Grimer(page))
-  }
+  grimer: async ({ page }, use) => use(await driveApp(page))
 })
+
+/** The same as the `grimer` fixture, on a page opened by the test. */
+export async function driveApp(page) {
+  await page.addInitScript(() => {
+    window.showDirectoryPicker = (options) => {
+      window.pickerOptions = options
+      return navigator.storage.getDirectory()
+    }
+  })
+  return new Grimer(page)
+}
 
 class Grimer {
   /** Messages of the dialogs shown so far. */
