@@ -1,5 +1,10 @@
 import { expect, test } from './support/grimer'
 
+test('the folder is opened with the permission to delete', async ({ grimer, page }) => {
+  await grimer.open(['1.jpg'])
+  expect(await page.evaluate(() => window.pickerOptions)).toEqual({ mode: 'readwrite' })
+})
+
 test('swipe, review and delete: only the photos swiped right leave the disk', async ({ grimer }) => {
   await grimer.open(['1.jpg', '2.jpg', '3.jpg', '4.jpg', 'notes.txt'])
   const all = await grimer.filesOnDisk()
@@ -37,6 +42,23 @@ test('a restored photo is not deleted', async ({ grimer }) => {
   await grimer.deleteForeverButton.tap()
   await expect(grimer.openFolderButton).toBeVisible()
   expect(await grimer.filesOnDisk()).toEqual([restored, kept].sort())
+})
+
+test('a photo restored while the others are being deleted is not deleted', async ({ grimer }) => {
+  await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+  const removed = await grimer.tapDelete()
+  const restored = await grimer.tapDelete()
+  const next = await grimer.photoName()
+  const release = await grimer.hold('remove', removed)
+
+  await grimer.reviewButton.tap()
+  await grimer.deleteForeverButton.tap()
+  await grimer.restoreButton(restored).tap()
+  expect(await grimer.reviewNames()).toEqual([removed])
+  await release()
+  await expect(grimer.photo).toHaveAttribute('alt', next)
+  expect(grimer.dialogs.at(-1)).toBe('Deleted 1 files.')
+  expect(await grimer.filesOnDisk()).toEqual([restored, next].sort())
 })
 
 test('a file that cannot be deleted stays in the review and can be retried', async ({ grimer }) => {
