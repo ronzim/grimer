@@ -24,7 +24,7 @@ async function expectOnlyDeleted(grimer, removed) {
   const all = await grimer.filesOnDisk()
   await grimer.reviewButton.tap()
   expect(await grimer.reviewNames()).toEqual(removed)
-  await grimer.deleteForeverButton.tap()
+  await grimer.moveToTrashButton.tap()
   await expect(grimer.reviewTitle).toBeHidden()
   expect(await grimer.filesOnDisk()).toEqual(all.filter((name) => !removed.includes(name)))
 }
@@ -115,7 +115,7 @@ test.describe('touch', () => {
       await (choice === 'removed' ? grimer.tapKeep() : grimer.tapDelete())
       const [removed, kept] = choice === 'removed' ? [swiped, [last]] : [[last], swiped]
       expect((await grimer.reviewNames()).sort()).toEqual(removed)
-      await grimer.deleteForeverButton.tap()
+      await grimer.moveToTrashButton.tap()
       await expect(grimer.openFolderButton).toBeVisible()
       expect(await grimer.filesOnDisk()).toEqual(kept)
     })
@@ -136,7 +136,7 @@ test.describe('touch', () => {
 
     removed.push(await flick()) // the last photo: the review opens by itself
     expect(await grimer.reviewNames()).toEqual(removed)
-    await grimer.deleteForeverButton.tap()
+    await grimer.moveToTrashButton.tap()
     await expect(grimer.openFolderButton).toBeVisible()
     expect(await grimer.filesOnDisk()).toEqual([next])
   })
@@ -247,7 +247,7 @@ test.describe('video', () => {
 
     await grimer.swipe(200)
     await expect(grimer.reviewItems).toHaveCount(1)
-    await grimer.deleteForeverButton.tap()
+    await grimer.moveToTrashButton.tap()
     await expect(grimer.openFolderButton).toBeVisible()
     expect(await grimer.filesOnDisk()).toEqual([])
   })

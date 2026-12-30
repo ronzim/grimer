@@ -11,6 +11,10 @@ for (const inset of [0, 48]) {
 
     await grimer.tapDelete()
     await grimer.reviewButton.tap()
-    await expect.poll(() => spaceBelow(grimer.deleteForeverButton)).toBeGreaterThanOrEqual(inset + 10)
+    await expect.poll(() => spaceBelow(grimer.moveToTrashButton)).toBeGreaterThanOrEqual(inset + 10)
+
+    await grimer.moveToTrashButton.tap()
+    await grimer.trashButton.tap()
+    await expect.poll(() => spaceBelow(grimer.emptyTrashButton)).toBeGreaterThanOrEqual(inset + 10)
   })
 }
