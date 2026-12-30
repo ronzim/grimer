@@ -1,9 +1,10 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import MediaCard from './MediaCard.vue'
 
 const props = defineProps({
   file: Object, // undefined when every file has been swiped
+  nextFile: Object, // preloaded; undefined on the last file
   markedCount: Number,
   trashCount: Number,
   onMarkDelete: Function,
@@ -17,8 +18,24 @@ const props = defineProps({
 const SWIPE_THRESHOLD = 100 // px needed to choose
 const DIRECTION_THRESHOLD = 10 // px after which the gesture is horizontal or ignored
 
+const visibleFile = shallowRef(null) // the last file that got on screen
+let visibleSince = 0
+const canDelete = computed(() => visibleFile.value === props.file)
+// The next file waits for the current one to be visible, not to slow it down
+const cards = computed(() => canDelete.value && props.nextFile ? [props.file, props.nextFile] : [props.file])
+
 const xOffset = ref(0)
+const pressedFile = shallowRef() // the file that was visible when a finger, a mouse button or a key went down
+const isNewPhoto = ref(false) // since the last choice, and until the next gesture
 let gesture = null // the swipe in progress: { pointerId, startX, startY, isHorizontal }
+
+const onVisible = (file) => {
+  visibleFile.value = file
+  visibleSince = performance.now()
+}
+
+// While the browser is busy drawing a photo, events wait: they are about what was on screen when they happened
+const visibleFileAt = (e) => e.timeStamp >= visibleSince ? visibleFile.value : null
 
 const resetGesture = () => {
   gesture = null
@@ -30,8 +47,10 @@ const resetGesture = () => {
 const onPointerDown = (e) => {
   resetGesture()
   if (!e.isPrimary) return // another finger is already down
+  pressedFile.value = visibleFileAt(e)
   // Buttons are outside the card, and the browser keeps the events of the video controls to itself
   if (!e.target.closest('.card-area') || document.fullscreenElement) return
+  isNewPhoto.value = false
   gesture = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, isHorizontal: false }
 }
 
@@ -57,8 +76,8 @@ const onPointerUp = (e) => {
   const isSwipe = gesture.isHorizontal && Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)
   resetGesture()
   if (!isSwipe) return
-  if (dx > 0) handleDelete()
-  else handleKeep()
+  if (dx < 0) handleKeep()
+  else handleDelete(pressedFile.value)
 }
 
 const onPointerCancel = (e) => {
@@ -72,15 +91,31 @@ const onTouchMove = (e) => {
   if (e.touches.length > 1) resetGesture()
 }
 
-const handleDelete = () => {
-  if (!props.file) return
+const onKeyDown = (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  if (e.repeat) e.preventDefault() // or Enter, held down, would choose again and again
+  else pressedFile.value = visibleFileAt(e)
+}
+
+const onDeleteClick = (e) => {
+  // Assistive technologies click without pressing anything
+  handleDelete(pressedFile.value === undefined ? visibleFileAt(e) : pressedFile.value)
+}
+
+const handleDelete = (seenFile) => {
+  if (!props.file || seenFile !== props.file) return // the choice started before the photo was visible
   props.onMarkDelete(props.file)
-  props.onNext()
+  goNext()
 }
 
 const handleKeep = () => {
   if (!props.file) return
   props.onKeep(props.file)
+  goNext()
+}
+
+const goNext = () => {
+  isNewPhoto.value = true
   props.onNext()
 }
 </script>
@@ -93,6 +128,8 @@ const handleKeep = () => {
     @pointerup="onPointerUp"
     @pointercancel="onPointerCancel"
     @touchmove="onTouchMove"
+    @keydown="onKeyDown"
+    @click="pressedFile = undefined"
   >
     <div v-if="file" class="top-actions">
       <button v-if="markedCount > 0" @click="onReview">Review {{ markedCount }} marked</button>
@@ -102,11 +139,19 @@ const handleKeep = () => {
     <!-- The area stays still: a swipe can start on it while the card is moving back to its place -->
     <div v-if="file" class="card-area">
       <!-- inert while it is dragged: a second finger on the video controls would not reach us otherwise -->
-      <div class="card-wrapper" :inert="xOffset !== 0" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
-        <MediaCard :fileHandle="file" :isActive="true" />
-        
+      <div class="card-wrapper" :class="{ 'new-photo': isNewPhoto }" :inert="xOffset !== 0" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
+        <!-- With the same key, the preloaded card becomes the current one without loading again -->
+        <MediaCard
+          v-for="card in cards"
+          :key="card.name"
+          :class="{ preloading: card !== file }"
+          :fileHandle="card"
+          :isActive="card === file"
+          :onVisible="onVisible"
+        />
+
         <!-- Overlay Labels -->
-        <div v-if="xOffset > 50" class="overlay delete">DELETE</div>
+        <div v-if="xOffset > 50 && pressedFile === file" class="overlay delete">DELETE</div>
         <div v-if="xOffset < -50" class="overlay keep">KEEP</div>
       </div>
     </div>
@@ -120,7 +165,8 @@ const handleKeep = () => {
     <!-- Controls for non-touch -->
     <div v-if="file" class="controls">
       <button class="btn-keep" @click="handleKeep">Keep (Left)</button>
-      <button class="btn-del" @click="handleDelete">Delete (Right)</button>
+      <!-- Not "disabled": the keyboard focus would be lost at every photo -->
+      <button class="btn-del" :aria-disabled="!canDelete" @click="onDeleteClick">Delete (Right)</button>
     </div>
   </div>
 </template>
@@ -153,6 +199,16 @@ const handleKeep = () => {
 
 .card-wrapper:not(:active) {
   transition: transform 0.3s ease-out; /* Snap back */
+}
+
+.card-wrapper.new-photo {
+  transition: none; /* It is in its place at once, it does not come from where the last one was released */
+}
+
+.preloading {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
 }
 
 .overlay {
@@ -206,6 +262,12 @@ const handleKeep = () => {
   background-color: rgba(255, 68, 68, 0.2);
   color: var(--color-danger);
   border: 1px solid var(--color-danger);
+  transition: opacity 0.2s; /* no flicker when the photo is ready at once */
+}
+
+.btn-del[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .btn-keep {

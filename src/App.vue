@@ -230,6 +230,7 @@ const handleEmptyTrash = exclusive(async () => {
     <SwipeScreen 
       v-if="currentView === 'swiping' && !isLoading"
       :file="files[currentIndex]"
+      :nextFile="files[currentIndex + 1]"
       :markedCount="markedFiles.size"
       :trashCount="trashFiles.length"
       :onMarkDelete="handleMarkDelete"

@@ -197,7 +197,7 @@ test('a folder opened while a new version is taking over stays open, with its ch
   await returnToApp(page)
   await takenOver
   await tapAtOnce(grimer, grimer.openFolderButton)
-  await expect(grimer.photo).toBeVisible()
+  await expect(grimer.deleteButton).toBeEnabled() // the photo has been drawn
   const removed = [await grimer.photoName()]
   await tapAtOnce(grimer, grimer.deleteButton)
   await expect(grimer.reviewButton).toBeVisible()

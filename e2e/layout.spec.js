@@ -18,3 +18,8 @@ for (const inset of [0, 48]) {
     await expect.poll(() => spaceBelow(grimer.emptyTrashButton)).toBeGreaterThanOrEqual(inset + 10)
   })
 }
+
+test('the page may use the whole screen: without this, phones do not tell how tall the system bar is', async ({ grimer, page }) => {
+  await grimer.open(['1.jpg'])
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/)
+})

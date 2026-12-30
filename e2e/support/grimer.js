@@ -15,7 +15,10 @@ export const pick = (content, names) => Object.fromEntries(names.map((name) => [
 export const test = base.extend({
   grimer: async ({ page }, use) => {
     await page.addInitScript(() => {
-      window.showDirectoryPicker = () => navigator.storage.getDirectory()
+      window.showDirectoryPicker = (options) => {
+        window.pickerOptions = options
+        return navigator.storage.getDirectory()
+      }
     })
     await use(new Grimer(page))
   }
@@ -32,8 +35,9 @@ class Grimer {
   constructor(page) {
     this.page = page
     this.card = page.locator('.card-wrapper')
-    this.photo = this.card.getByRole('img')
-    this.video = this.card.locator('video')
+    this.media = this.card.locator('.media-card').filter({ visible: true }) // not the one that is preloading
+    this.photo = this.media.getByRole('img')
+    this.video = this.media.locator('video')
     this.keepButton = page.getByRole('button', { name: 'Keep (Left)' })
     this.deleteButton = page.getByRole('button', { name: 'Delete (Right)' })
     this.reviewButton = page.getByRole('button', { name: /^Review \d+ marked$/ })
@@ -59,14 +63,11 @@ class Grimer {
   }
 
   /** Fills the folder with one generated picture (or one-second video, for .webm) per name, then opens it in the app. */
-  async open(names) {
+  async open(names, options) {
     await this.page.goto('')
-    await this.addPhotos(names)
+    await this.addPhotos(names, options)
     await this.openFolderButton.tap()
-    await expect(this.photo.or(this.video)).toBeVisible()
-    if (await this.video.isVisible()) { // without its metadata a video does not have its real size yet
-      await expect.poll(() => this.video.evaluate((video) => video.readyState)).toBeGreaterThanOrEqual(1)
-    }
+    await expect(this.deleteButton).toBeEnabled() // the photo is visible, or the video has its real size
   }
 
   /** Reloads the app and opens the folder as it is. */
@@ -75,15 +76,19 @@ class Grimer {
     await this.openFolderButton.tap()
   }
 
-  /** Adds one generated picture per name. The same name with another `hue` is a different picture. */
-  async addPhotos(names, { hue = 0, inTrash = false, page = this.page } = {}) {
-    await page.evaluate(async ({ names, hue, inTrash, trashFolder }) => {
+  /**
+   * Adds one generated picture per name. The same name with another `hue` is a different picture.
+   * Pictures are 400x600; with `scale` 20 they have 96 megapixels, and drawing one takes a while.
+   */
+  async addPhotos(names, { hue = 0, scale = 1, inTrash = false, page = this.page } = {}) {
+    await page.evaluate(async ({ names, hue, scale, inTrash, trashFolder }) => {
       let folder = await navigator.storage.getDirectory()
       if (inTrash) folder = await folder.getDirectoryHandle(trashFolder)
       const canvas = document.createElement('canvas')
-      canvas.width = 400
-      canvas.height = 600
+      canvas.width = 400 * scale
+      canvas.height = 600 * scale
       const ctx = canvas.getContext('2d')
+      ctx.scale(scale, scale)
       ctx.font = '60px sans-serif'
       const recordCanvas = async () => {
         const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' })
@@ -109,7 +114,7 @@ class Grimer {
         await writable.write(content)
         await writable.close()
       }
-    }, { names, hue, inTrash, trashFolder: TRASH_FOLDER })
+    }, { names, hue, scale, inTrash, trashFolder: TRASH_FOLDER })
   }
 
   /** Replaces a photo in the trash with another one that has the same name and size. */
@@ -145,6 +150,30 @@ class Grimer {
     }, { inTrash, trashFolder: TRASH_FOLDER })
   }
 
+  /** Names of the photos in the order the app shows them, which is up to the browser. */
+  folderOrder() {
+    return this.page.evaluate(async () => {
+      const names = []
+      for await (const name of (await navigator.storage.getDirectory()).keys()) names.push(name)
+      return names
+    })
+  }
+
+  /** Makes an operation on a file ("getFile", "remove"...) wait for the returned function to be called. */
+  async hold(method, name) {
+    const release = await this.page.evaluateHandle(({ method, name }) => {
+      let release
+      const released = new Promise((resolve) => { release = resolve })
+      const original = FileSystemFileHandle.prototype[method]
+      FileSystemFileHandle.prototype[method] = async function (...args) {
+        if (this.name === name) await released
+        return original.apply(this, args)
+      }
+      return release
+    }, { method, name })
+    return () => release.evaluate((release) => release())
+  }
+
   /** Like contentOnDisk(), for the photos in the trash. */
   async trashOnDisk() {
     const content = await this.contentOnDisk({ inTrash: true })
@@ -173,6 +202,29 @@ class Grimer {
   /** Name of the photo on screen. The folder order is up to the browser: read it, do not assume it. */
   photoName() {
     return this.photo.getAttribute('alt')
+  }
+
+  /**
+   * Checks that the picture on screen is the one in the file with that name.
+   * With `painted` it looks at a screenshot, which is slower but is what the user sees.
+   */
+  async checkPhoto({ painted = false } = {}) {
+    await expect(async () => {
+      const screenshot = painted ? (await this.photo.screenshot()).toString('base64') : null
+      const difference = await this.photo.evaluate(async (img, screenshot) => {
+        const thumbnail = async (picture) => {
+          const bitmap = await createImageBitmap(picture, { resizeWidth: 8, resizeHeight: 12, resizeQuality: 'high' })
+          const ctx = new OffscreenCanvas(8, 12).getContext('2d')
+          ctx.drawImage(bitmap, 0, 0)
+          return ctx.getImageData(0, 0, 8, 12).data
+        }
+        const folder = await navigator.storage.getDirectory()
+        const real = await thumbnail(await (await folder.getFileHandle(img.alt)).getFile())
+        const shown = await thumbnail(screenshot ? await (await fetch(`data:image/png;base64,${screenshot}`)).blob() : img)
+        return Math.max(...shown.map((value, i) => Math.abs(value - real[i])))
+      }, screenshot)
+      expect(difference).toBeLessThan(18) // at most 10 for the same picture, at least 26 for two of open()
+    }).toPass({ timeout: 5000 })
   }
 
   /** Names of the photos in the review, in the order they are shown. */
@@ -206,9 +258,11 @@ class Grimer {
   swipeLeft() { return this.#choose(() => this.swipe(-200)) }
 
   async #choose(action) {
+    await expect(this.deleteButton).toBeEnabled() // the photo is visible
+    await this.checkPhoto()
     const name = await this.photoName()
     await action()
-    await expect(this.page.locator('.card-wrapper').getByRole('img', { name, exact: true })).toHaveCount(0)
+    await expect(this.card.getByRole('img', { name, exact: true })).toHaveCount(0)
     return name
   }
 

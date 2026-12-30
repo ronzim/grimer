@@ -1,5 +1,10 @@
 import { expect, pick, test } from './support/grimer'
 
+test('the folder is opened with the permission to delete', async ({ grimer, page }) => {
+  await grimer.open(['1.jpg'])
+  expect(await page.evaluate(() => window.pickerOptions)).toEqual({ mode: 'readwrite' })
+})
+
 test('swipe, review and move to trash: only the photos swiped right leave the folder', async ({ grimer }) => {
   await grimer.open(['1.jpg', '2.jpg', '3.jpg', '4.jpg', 'notes.txt'])
   const all = await grimer.contentOnDisk()
