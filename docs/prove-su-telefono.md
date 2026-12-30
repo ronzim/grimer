@@ -74,3 +74,16 @@ Usare la cartella della fotocamera, se possibile con migliaia di foto: basta gua
 | Chiudere Chrome, riaprire Grimer e la stessa cartella | Le prime foto sono le stesse, nello stesso ordine. Se cambia, o segue i nomi e non le date, annotarlo nella #15: vorrebbe dire che Chrome non legge le date vere |
 | Scegliere "Oldest first", chiudere Grimer, riaprirlo e aprire la cartella | La scelta è rimasta e si parte dalla foto più vecchia |
 | Nella cartella di prova: ripristinare una foto dal cestino e riaprire la cartella | La foto è al suo posto; se è tra le più recenti, il browser l'ha copiata invece di spostarla: è un limite noto |
+
+## Miniature in review e nel cestino (#16)
+
+Usare una cartella di prova con le copie di almeno cento foto della fotocamera (meglio trecento), qualche screenshot lungo o panoramica e due o tre video, uno girato in verticale.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Segnare tutte le foto, aprire la review e scorrerla fino in fondo, prima piano e poi veloce | Si apre subito. Scorrendo piano le miniature sono già pronte; scorrendo veloce si vede "Loading..." e compaiono appena ci si ferma. Annotare nella #16 quanto ci mettono |
+| Guardare foto verticali, panoramiche e screenshot lunghi | Sono dritti, interi, non deformati e abbastanza nitidi da riconoscerli |
+| Guardare i video, anche con il Risparmio dati attivo | Si vede il primo fotogramma, dritto, con il segno ▶ in alto a destra; nessun lettore e nessun suono. Se al suo posto c'è il nome del file, annotarlo nella #16 |
+| Scorrere veloce e toccare subito "Restore" su una foto che è ancora "Loading..." | Sparisce solo quella; le altre miniature non si ricaricano |
+| Dalla review passare per un minuto a un'altra app pesante (fotocamera, un gioco) e tornare | Le miniature si vedono ancora, e se Chrome non ha ricaricato la pagina le foto segnate ci sono tutte |
+| Spostare tutto nel cestino, aprirlo e ripetere la prima prova | Come nella review |

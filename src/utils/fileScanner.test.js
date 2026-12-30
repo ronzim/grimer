@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scanDirectory } from './fileScanner'
+import { isVideo, scanDirectory } from './fileScanner'
 
 const file = (name) => ({ kind: 'file', name })
 
@@ -45,5 +45,15 @@ describe('scanDirectory', () => {
 
   it('returns an empty list for an empty folder', async () => {
     expect(await scannedNames([])).toEqual([])
+  })
+})
+
+describe('isVideo', () => {
+  it.each(['a.mp4', 'a.mov', 'a.webm', 'a.mkv', 'VID_1.MP4', 'photo.jpg.mp4'])('%s is a video', (name) => {
+    expect(isVideo(name)).toBe(true)
+  })
+
+  it.each(['a.jpg', 'a.gif', 'clip.mp4.jpg'])('%s is not', (name) => {
+    expect(isVideo(name)).toBe(false)
   })
 })

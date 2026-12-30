@@ -251,7 +251,7 @@ class Grimer {
   async #gridNames() {
     const items = this.page.locator('.grid-item')
     await expect(items.getByRole('img')).toHaveCount(await items.count())
-    return items.getByRole('img').evaluateAll((images) => images.map((img) => img.alt))
+    return items.getByRole('img').evaluateAll((thumbnails) => thumbnails.map((thumbnail) => thumbnail.ariaLabel))
   }
 
   restoreButton(name) {
