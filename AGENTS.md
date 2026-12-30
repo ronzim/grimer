@@ -27,6 +27,7 @@ Deviazioni di oggi:
 - `src/components/MediaCard.vue` — caricamento e anteprima di foto e video
 - `src/utils/fileScanner.js` — lettura della cartella ed estensioni supportate
 - `src/utils/trash.js` — cestino: spostamento sicuro tra cartelle, elenco, nomi liberi
+- `src/utils/pwa.js` — service worker e aggiornamenti: la pagina si ricarica solo dalla schermata iniziale
 
 ## Comandi
 ```bash
@@ -39,11 +40,14 @@ npm test -- --run  # unit test (Vitest), accanto al codice: src/**/*.test.js
 npm run e2e        # Playwright in e2e/, fa da sé la build; con trace: npm run e2e -- --trace on
 ```
 - Helper e2e in `e2e/support/grimer.js`: cartella vera nell'Origin Private File System, swipe, dialoghi, file rimasti sul disco.
+- `e2e/support/site.js`: un sito per ogni test, con il service worker attivo, che può pubblicare una versione nuova o spegnersi. Negli altri e2e il service worker è bloccato.
 - `@playwright/test` resta alla versione esatta preinstallata nelle sessioni cloud (oggi 1.63.0): lì non serve `playwright install`.
 - Le stesse verifiche girano in CI (`.github/workflows/ci.yml`) su ogni PR e ogni push su `main`.
 
 ## Deploy
 GitHub Pages (`.github/workflows/deploy.yml`): **ogni push su `main` va subito in produzione**.
+
+Il service worker (`vite-plugin-pwa` in `vite.config.js`) non si toglie cancellando il plugin: chi ha già aperto l'app resterebbe per sempre sull'ultima versione. Prima si pubblica una build con `selfDestroying: true` nelle opzioni del plugin, e la si lascia online finché gli utenti non l'hanno aperta. Attenzione: quella build ricarica anche le pagine con scelte in corso e svuota le cache di tutto il dominio, comprese quelle di altri progetti sotto lo stesso indirizzo.
 
 ## Workflow agentico
 
