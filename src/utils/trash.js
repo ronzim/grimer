@@ -96,7 +96,8 @@ export async function sameContent(a, b) {
 async function moveDirectly(handle, folder, newName) {
   if (!handle.move) return null
   try {
-    await handle.move(folder, newName) // overwrites without asking: newName must be free
+    // Overwrites without asking, and there is no exclusive move: newName must have just been checked
+    await handle.move(folder, newName)
   } catch (err) {
     console.warn('move() failed, trying with a copy:', handle.name, err)
     if (!(await isMissing(handle))) return null
@@ -110,6 +111,8 @@ async function moveDirectly(handle, folder, newName) {
 async function moveByCopy(handle, folder, newName) {
   const original = await handle.getFile()
   const copy = await folder.getFileHandle(newName, { create: true })
+  // Not empty: another app has created it since the name was checked. It is not ours to write or remove
+  if ((await copy.getFile()).size > 0) throw new Error(`${newName} is already in use`)
   let isVerified = false
   try {
     await original.stream().pipeTo(await copy.createWritable())

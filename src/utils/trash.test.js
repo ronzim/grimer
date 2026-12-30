@@ -208,6 +208,17 @@ describe('createMover', () => {
       await expectUntouched()
     })
 
+    it('another app creates a file with that name in the meantime: both stay', async () => {
+      const { getFileHandle } = to
+      to.getFileHandle = function (name, options) {
+        if (options?.create) this.files.set(name, new Blob(['new']))
+        return getFileHandle.call(this, name, options)
+      }
+      await expect((await createMover(to))(handle)).rejects.toThrow('already in use')
+      expect(await from.contents()).toEqual({ 'a.jpg': 'A', 'b.jpg': 'B' })
+      expect(await to.contents()).toEqual({ 'z.jpg': 'Z', 'a.jpg': 'new' })
+    })
+
     it('the original cannot be removed: it stays and the copy is removed', async () => {
       handle.remove = () => Promise.reject(error('NoModificationAllowedError'))
       await expect((await createMover(to))(handle)).rejects.toThrow('NoModificationAllowedError')
