@@ -26,6 +26,8 @@ class Grimer {
   dialogs = []
   /** Set to false to answer "Cancel" to the next dialogs. */
   acceptDialogs = true
+  /** Called while a dialog is open, before the answer. */
+  onDialog = async () => {}
 
   constructor(page) {
     this.page = page
@@ -49,6 +51,7 @@ class Grimer {
 
     page.on('dialog', async (dialog) => {
       this.dialogs.push(dialog.message())
+      await this.onDialog()
       await (this.acceptDialogs ? dialog.accept() : dialog.dismiss())
     })
   }
@@ -68,9 +71,10 @@ class Grimer {
   }
 
   /** Adds one generated picture per name. The same name with another `hue` is a different picture. */
-  async addPhotos(names, hue = 0) {
-    await this.page.evaluate(async ({ names, hue }) => {
-      const folder = await navigator.storage.getDirectory()
+  async addPhotos(names, { hue = 0, inTrash = false, page = this.page } = {}) {
+    await page.evaluate(async ({ names, hue, inTrash, trashFolder }) => {
+      let folder = await navigator.storage.getDirectory()
+      if (inTrash) folder = await folder.getDirectoryHandle(trashFolder)
       const canvas = document.createElement('canvas')
       canvas.width = 400
       canvas.height = 600
@@ -86,7 +90,20 @@ class Grimer {
         await writable.write(picture)
         await writable.close()
       }
-    }, { names, hue })
+    }, { names, hue, inTrash, trashFolder: TRASH_FOLDER })
+  }
+
+  /** Replaces a photo in the trash with another one that has the same name and size. */
+  async replaceInTrash(name, { page = this.page } = {}) {
+    await page.evaluate(async ({ name, trashFolder }) => {
+      const trash = await (await navigator.storage.getDirectory()).getDirectoryHandle(trashFolder)
+      const file = await trash.getFileHandle(name)
+      const bytes = new Uint8Array(await (await file.getFile()).arrayBuffer())
+      bytes[bytes.length - 1] ^= 1
+      const writable = await file.createWritable()
+      await writable.write(bytes)
+      await writable.close()
+    }, { name, trashFolder: TRASH_FOLDER })
   }
 
   /** Names of the files that are really in the folder, sorted. The trash is not included. */

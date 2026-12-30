@@ -1,4 +1,4 @@
-import { expect, pick, test } from './support/grimer'
+import { expect, pick, test, TRASH_FOLDER } from './support/grimer'
 
 /** Marks the first `count` photos, moves them to the trash and returns their names. */
 async function moveToTrash(grimer, count) {
@@ -74,19 +74,82 @@ test('empty the trash: only after a confirmation, and only what is in the trash'
   expect(await grimer.contentOnDisk()).toEqual(kept)
 })
 
+test.describe('the trash changes behind the screen: nothing is deleted until the user has seen it', () => {
+  const changes = {
+    'a photo is replaced by another with the same name and size': (grimer, name, page) => grimer.replaceInTrash(name, { page }),
+    'a photo is added': (grimer, name, page) => grimer.addPhotos(['new.jpg'], { inTrash: true, page })
+  }
+
+  for (const [what, change] of Object.entries(changes)) {
+    for (const when of ['before "Empty trash"', 'while the confirmation is open']) {
+      test(`${what} ${when}`, async ({ grimer, context }) => {
+        await grimer.open(['1.jpg', '2.jpg'])
+        const kept = await grimer.contentOnDisk()
+        const trashed = await moveToTrash(grimer, 1)
+        delete kept[trashed]
+        await grimer.trashButton.tap()
+        await grimer.trashNames()
+
+        // Another tab, because the dialog blocks this one
+        const otherTab = await context.newPage()
+        await otherTab.goto('')
+        const changeIt = () => change(grimer, trashed[0], otherTab)
+        if (when.startsWith('before')) await changeIt()
+        else grimer.onDialog = () => { grimer.onDialog = async () => {}; return changeIt() }
+
+        await grimer.emptyTrashButton.tap()
+        await expect.poll(() => grimer.dialogs.at(-1)).toBe('The trash has changed, so nothing was deleted. Check it and try again.')
+        const changed = await grimer.trashOnDisk()
+        expect(Object.keys(changed)).toEqual(what === 'a photo is added' ? [...trashed, 'new.jpg'] : trashed)
+        expect((await grimer.trashNames()).sort()).toEqual(Object.keys(changed))
+
+        await grimer.emptyTrashButton.tap() // now it is on screen
+        await expect(grimer.trashItems).toHaveCount(0)
+        expect(await grimer.trashOnDisk()).toEqual({})
+        expect(await grimer.contentOnDisk()).toEqual(kept)
+      })
+    }
+  }
+
+  test('a photo is replaced while the others are being deleted', async ({ grimer, page }) => {
+    await grimer.open(['1.jpg', '2.jpg'])
+    const trashed = await moveToTrash(grimer, 2)
+    await grimer.trashButton.tap()
+    expect(await grimer.trashNames()).toEqual(trashed)
+    await page.exposeFunction('replaceLast', () => grimer.replaceInTrash(trashed.at(-1)))
+    await page.evaluate(() => {
+      const { removeEntry } = FileSystemDirectoryHandle.prototype
+      FileSystemDirectoryHandle.prototype.removeEntry = async function (name) {
+        FileSystemDirectoryHandle.prototype.removeEntry = removeEntry // only the first time
+        await removeEntry.call(this, name)
+        await window.replaceLast()
+      }
+    })
+
+    await grimer.emptyTrashButton.tap()
+    await expect.poll(() => grimer.dialogs.at(-1)).toBe('Deleted 1 files. Failed: 1')
+    expect(await grimer.trashNames()).toEqual([trashed.at(-1)])
+    expect(Object.keys(await grimer.trashOnDisk())).toEqual([trashed.at(-1)])
+
+    await grimer.emptyTrashButton.tap() // now it is on screen
+    await expect(grimer.trashItems).toHaveCount(0)
+    expect(await grimer.trashOnDisk()).toEqual({})
+  })
+})
+
 test('photos with the same name are all kept, in the trash and when restored', async ({ grimer }) => {
   const { page } = grimer
   await grimer.open(['1.jpg'])
   const { '1.jpg': first } = await grimer.contentOnDisk()
   await moveToTrash(grimer, 1)
 
-  await grimer.addPhotos(['1.jpg'], 120)
+  await grimer.addPhotos(['1.jpg'], { hue: 120 })
   const { '1.jpg': second } = await grimer.contentOnDisk()
   await grimer.reopen()
   await moveToTrash(grimer, 1)
   expect(await grimer.trashOnDisk()).toEqual({ '1.jpg': first, '1 (1).jpg': second })
 
-  await grimer.addPhotos(['1.jpg'], 240)
+  await grimer.addPhotos(['1.jpg'], { hue: 240 })
   const { '1.jpg': third } = await grimer.contentOnDisk()
   expect(new Set([first, second, third]).size).toBe(3)
   await page.getByRole('button', { name: 'Trash (2)' }).tap()
@@ -133,6 +196,58 @@ test('opening a folder with nothing to show does not lose the trash of the curre
   expect(await grimer.contentOnDisk()).toEqual(all)
 })
 
+test('the trash itself cannot be opened as a folder to clean', async ({ grimer, page }) => {
+  await grimer.open(['1.jpg', '2.jpg'])
+  await moveToTrash(grimer, 1)
+  const inTrash = await grimer.contentOnDisk({ inTrash: true })
+  await grimer.tapKeep()
+
+  await page.evaluate((trashFolder) => {
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(trashFolder)
+  }, TRASH_FOLDER)
+  await grimer.openFolderButton.tap()
+  await expect.poll(() => grimer.dialogs.at(-1)).toBe('This is the trash of Grimer. Open the folder that contains it.')
+  await expect(grimer.allDone).toBeVisible()
+  await expect(grimer.trashButton).toHaveText('Trash (1)')
+  expect(await grimer.contentOnDisk({ inTrash: true })).toEqual(inTrash)
+})
+
+test('a file moved with an error is shown where it really is', async ({ grimer, page }) => {
+  await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+  const all = await grimer.contentOnDisk()
+  // The first move() works, but then the browser refuses to check it
+  const failOnce = () => page.evaluate(() => {
+    const { move } = FileSystemFileHandle.prototype
+    const { getFileHandle } = FileSystemDirectoryHandle.prototype
+    FileSystemFileHandle.prototype.move = async function (...args) {
+      await move.apply(this, args)
+      FileSystemFileHandle.prototype.move = move
+      FileSystemDirectoryHandle.prototype.getFileHandle = async function () {
+        FileSystemDirectoryHandle.prototype.getFileHandle = getFileHandle
+        throw new DOMException('', 'NotAllowedError')
+      }
+    }
+  })
+  const trashed = [await grimer.tapDelete(), await grimer.tapDelete()]
+  const next = await grimer.photoName()
+  await grimer.reviewButton.tap()
+  await failOnce()
+  await grimer.moveToTrashButton.tap()
+  await expect(grimer.trashButton).toHaveText('Trash (2)')
+  expect(grimer.dialogs).toEqual(['Moved 1 files to trash. Failed: 1'])
+  await expect(grimer.photo).toHaveAttribute('alt', next)
+  await expect(grimer.reviewButton).toBeHidden()
+  expect(await grimer.trashOnDisk()).toEqual(pick(all, trashed))
+
+  await grimer.trashButton.tap()
+  await grimer.trashNames()
+  await failOnce()
+  await grimer.restoreAllButton.tap()
+  await expect(grimer.trashItems).toHaveCount(0)
+  await expect.poll(() => grimer.dialogs.at(-1)).toBe('Restored 1 files. Failed: 1')
+  expect(await grimer.contentOnDisk()).toEqual(all)
+})
+
 test('files in use stay in the trash', async ({ grimer }) => {
   await grimer.open(['1.jpg', '2.jpg'])
   const all = await grimer.contentOnDisk()
@@ -142,7 +257,7 @@ test('files in use stay in the trash', async ({ grimer }) => {
 
   await grimer.restoreAllButton.tap()
   await expect(grimer.trashItems).toHaveCount(1)
-  expect(grimer.dialogs.at(-1)).toBe('Restored 1 files. Failed: 1')
+  await expect.poll(() => grimer.dialogs.at(-1)).toBe('Restored 1 files. Failed: 1')
   expect(await grimer.contentOnDisk()).toEqual(pick(all, [free]))
 
   await grimer.emptyTrashButton.tap()
@@ -154,6 +269,26 @@ test('files in use stay in the trash', async ({ grimer }) => {
   await grimer.restoreAllButton.tap()
   await expect(grimer.trashItems).toHaveCount(0)
   expect(await grimer.contentOnDisk()).toEqual(all)
+})
+
+test('two taps in the same instant move and restore the files only once', async ({ grimer }) => {
+  await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+  const all = await grimer.contentOnDisk()
+  const doubleClick = async (button) => {
+    await expect(button).toBeEnabled()
+    await button.evaluate((el) => { el.click(); el.click() }) // before Vue can disable it
+  }
+  const trashed = [await grimer.tapDelete(), await grimer.tapDelete()]
+  await grimer.reviewButton.tap()
+  await doubleClick(grimer.moveToTrashButton)
+  await expect(grimer.trashButton).toHaveText('Trash (2)')
+  expect(await grimer.trashOnDisk()).toEqual(pick(all, trashed))
+
+  await grimer.trashButton.tap()
+  await doubleClick(grimer.restoreAllButton)
+  await expect(grimer.trashItems).toHaveCount(0)
+  expect(await grimer.contentOnDisk()).toEqual(all)
+  expect(grimer.dialogs).toEqual(['Moved 2 files to trash.'])
 })
 
 test('while the files are moving the buttons are disabled', async ({ grimer, page }) => {
