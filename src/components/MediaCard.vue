@@ -49,7 +49,7 @@ const onMediaEvent = (e, newState) => {
 const canSeeDrawing = PerformanceObserver.supportedEntryTypes.includes('element')
 
 watch(image, (img, _, onCleanup) => {
-  if (!img || !props.onVisible || !canSeeDrawing) return
+  if (!img || !canSeeDrawing) return
   const observer = new PerformanceObserver((list) => {
     if (list.getEntries().some((entry) => entry.element === img)) props.onVisible(props.fileHandle)
   })
@@ -63,8 +63,7 @@ const BIG_PHOTO = 25e6 // pixels
 const nextFrame = () => new Promise(requestAnimationFrame)
 
 watch([state, () => props.isActive], async (_new, _old, onCleanup) => {
-  // Decoding needs a lot of memory: only for who waits for it, not for every photo of the review
-  if (state.value === 'loading' || !props.onVisible) return
+  if (state.value === 'loading') return
   let isSuperseded = false
   onCleanup(() => { isSuperseded = true })
 
@@ -118,7 +117,7 @@ watch([state, () => props.isActive], async (_new, _old, onCleanup) => {
         class="media-content"
         :class="{ covered: isCovered }"
         elementtiming="photo"
-        :decoding="onVisible ? 'sync' : 'auto'"
+        decoding="sync"
         draggable="false"
         @load="onMediaEvent($event, 'loaded')"
         @error="onMediaEvent($event, 'failed')"

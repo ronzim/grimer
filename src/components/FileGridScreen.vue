@@ -1,5 +1,6 @@
 <script setup>
-import MediaCard from './MediaCard.vue'
+import { ref } from 'vue'
+import ThumbnailCard from './ThumbnailCard.vue'
 
 defineProps({
   title: String,
@@ -10,6 +11,15 @@ defineProps({
   onRestore: Function,
   onBack: Function
 })
+
+const grid = ref(null)
+
+// Not the name: move() changes it, and two files of different folders can have the same one
+const keys = new WeakMap()
+const keyOf = (fileHandle) => {
+  if (!keys.has(fileHandle)) keys.set(fileHandle, Symbol())
+  return keys.get(fileHandle)
+}
 </script>
 
 <template>
@@ -23,13 +33,13 @@ defineProps({
       <p>{{ emptyText }}</p>
     </div>
 
-    <div v-else class="grid">
+    <div v-else ref="grid" class="grid">
       <div 
         v-for="fileHandle in files" 
-        :key="fileHandle.name" 
+        :key="keyOf(fileHandle)" 
         class="grid-item"
       >
-        <MediaCard :fileHandle="fileHandle" :isActive="true" />
+        <ThumbnailCard :fileHandle="fileHandle" :scroller="grid" />
         <button class="restore-btn" :disabled="isBusy" @click="onRestore(fileHandle)">Restore</button>
       </div>
     </div>
