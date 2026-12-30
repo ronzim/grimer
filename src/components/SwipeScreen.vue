@@ -14,39 +14,62 @@ const props = defineProps({
   onSelectFolder: Function
 })
 
+const SWIPE_THRESHOLD = 100 // px needed to choose
+const DIRECTION_THRESHOLD = 10 // px after which the gesture is horizontal or ignored
+
 const xOffset = ref(0)
-const isDragging = ref(false)
-const startX = ref(0)
+let gesture = null // the swipe in progress: { pointerId, startX, startY, isHorizontal }
 
-// Swipe thresholds
-const SWIPE_THRESHOLD = 100
+const resetGesture = () => {
+  gesture = null
+  xOffset.value = 0
+}
 
-const onTouchStart = (e) => {
-  startX.value = e.touches[0].clientX
-  isDragging.value = true
+// A swipe is one finger (or the left mouse button) that starts on the photo and
+// moves horizontally until it is released. Anything else must not choose.
+const onPointerDown = (e) => {
+  resetGesture()
+  if (!e.isPrimary) return // another finger is already down
+  // Buttons are outside the card, and the browser keeps the events of the video controls to itself
+  if (!e.target.closest('.card-area') || document.fullscreenElement) return
+  gesture = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, isHorizontal: false }
+}
+
+const onPointerMove = (e) => {
+  if (e.pointerId !== gesture?.pointerId) return
+  if (!(e.buttons & 1)) return resetGesture() // other mouse button, or released without a pointerup
+  const dx = e.clientX - gesture.startX
+  const dy = e.clientY - gesture.startY
+  if (!gesture.isHorizontal) {
+    if (Math.hypot(dx, dy) < DIRECTION_THRESHOLD) return
+    if (Math.abs(dx) <= Math.abs(dy)) return resetGesture()
+    gesture.isHorizontal = true
+    // Not before: capturing on pointerdown would take the taps away from the video
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  xOffset.value = dx
+}
+
+const onPointerUp = (e) => {
+  if (e.pointerId !== gesture?.pointerId) return
+  const dx = e.clientX - gesture.startX
+  const dy = e.clientY - gesture.startY
+  const isSwipe = gesture.isHorizontal && Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)
+  resetGesture()
+  if (!isSwipe) return
+  if (dx > 0) handleDelete()
+  else handleKeep()
+}
+
+const onPointerCancel = (e) => {
+  if (e.pointerId === gesture?.pointerId) resetGesture()
 }
 
 const onTouchMove = (e) => {
-  if (!isDragging.value) return
-  const currentX = e.touches[0].clientX
-  xOffset.value = currentX - startX.value
-}
-
-const onTouchEnd = () => {
-  isDragging.value = false
-  
-  if (xOffset.value > SWIPE_THRESHOLD) {
-    // Swiped Right -> Delete
-    handleDelete()
-    // Animation/Transition handled by next tick?
-    // Using simple reset for now, refined later
-  } else if (xOffset.value < -SWIPE_THRESHOLD) {
-    // Swiped Left -> Keep
-    handleKeep()
-  }
-  
-  // Reset
-  xOffset.value = 0
+  // Otherwise Chromium takes a fast swipe for a fling, and drops the tap that follows as "stop the fling"
+  e.preventDefault()
+  // The second finger may be on the video controls, where we get no pointerdown
+  if (e.touches.length > 1) resetGesture()
 }
 
 const handleDelete = () => {
@@ -60,47 +83,32 @@ const handleKeep = () => {
   props.onKeep(props.file)
   props.onNext()
 }
-
-// Mouse Handlers for Desktop testing
-const onMouseDown = (e) => {
-  startX.value = e.clientX
-  isDragging.value = true
-}
-const onMouseMove = (e) => {
-  if (!isDragging.value) return
-  xOffset.value = e.clientX - startX.value
-}
-const onMouseUp = () => {
-  if (!isDragging.value) return
-  isDragging.value = false
-  if (xOffset.value > SWIPE_THRESHOLD) handleDelete()
-  else if (xOffset.value < -SWIPE_THRESHOLD) handleKeep()
-  xOffset.value = 0
-}
 </script>
 
 <template>
   <div 
     class="swipe-container"
-    @touchstart="onTouchStart"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="onPointerUp"
+    @pointercancel="onPointerCancel"
     @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
-    @mousedown="onMouseDown"
-    @mousemove="onMouseMove"
-    @mouseup="onMouseUp"
-    @mouseleave="onMouseUp"
   >
     <div v-if="file" class="top-actions">
       <button v-if="markedCount > 0" @click="onReview">Review {{ markedCount }} marked</button>
       <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
     </div>
 
-    <div v-if="file" class="card-wrapper" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
-      <MediaCard :fileHandle="file" :isActive="true" />
-      
-      <!-- Overlay Labels -->
-      <div v-if="xOffset > 50" class="overlay delete">DELETE</div>
-      <div v-if="xOffset < -50" class="overlay keep">KEEP</div>
+    <!-- The area stays still: a swipe can start on it while the card is moving back to its place -->
+    <div v-if="file" class="card-area">
+      <!-- inert while it is dragged: a second finger on the video controls would not reach us otherwise -->
+      <div class="card-wrapper" :inert="xOffset !== 0" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
+        <MediaCard :fileHandle="file" :isActive="true" />
+        
+        <!-- Overlay Labels -->
+        <div v-if="xOffset > 50" class="overlay delete">DELETE</div>
+        <div v-if="xOffset < -50" class="overlay keep">KEEP</div>
+      </div>
     </div>
     <div v-else class="empty-state">
       <h2>All Done!</h2>
@@ -130,9 +138,14 @@ const onMouseUp = () => {
   touch-action: none; /* Crucial for custom gestures */
 }
 
-.card-wrapper {
+.card-area {
   width: 90%;
   height: 70%;
+}
+
+.card-wrapper {
+  width: 100%;
+  height: 100%;
   transition: transform 0.1s linear; /* Smooth drag */
   position: relative;
   z-index: 2;
