@@ -21,6 +21,8 @@ Usare una cartella con foto vere della fotocamera (12 MP o più) e almeno due vi
 | --- | --- |
 | Guardare una foto per un secondo, poi passare alla successiva | La successiva compare subito e "Delete" non si vede disattivato |
 | Premere "Keep" molto in fretta, dieci volte di fila | Non ricompare mai una foto già passata; "Delete" resta disattivato finché la foto non si vede |
+| Con foto da 50 MP o più, due tocchi di seguito su "Delete" | La prima foto sparisce subito e compare "Loading..."; viene segnata solo quella. "Delete" si attiva quando si vede la seguente: annotare nella #8 quanto ci mette |
+| Appena scelta una foto, passare a un'altra app e tornare | Si vede la foto seguente e "Delete" è attivo |
 | Con il Risparmio dati di Android attivo e con la rete mobile, arrivare su un video | "Delete" si attiva senza premere play. Se resta disattivato: premere play, e annotarlo nella #8 |
 | Scorrere cento foto di fila | L'app non rallenta e Chrome non ricarica la pagina per mancanza di memoria |
 

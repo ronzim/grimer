@@ -63,9 +63,9 @@ class Grimer {
   }
 
   /** Fills the folder with one generated picture (or one-second video, for .webm) per name, then opens it in the app. */
-  async open(names) {
+  async open(names, options) {
     await this.page.goto('')
-    await this.addPhotos(names)
+    await this.addPhotos(names, options)
     await this.openFolderButton.tap()
     await expect(this.deleteButton).toBeEnabled() // the photo is visible, or the video has its real size
   }
@@ -76,15 +76,19 @@ class Grimer {
     await this.openFolderButton.tap()
   }
 
-  /** Adds one generated picture per name. The same name with another `hue` is a different picture. */
-  async addPhotos(names, { hue = 0, inTrash = false, page = this.page } = {}) {
-    await page.evaluate(async ({ names, hue, inTrash, trashFolder }) => {
+  /**
+   * Adds one generated picture per name. The same name with another `hue` is a different picture.
+   * Pictures are 400x600; with `scale` 20 they have 96 megapixels, and drawing one takes a while.
+   */
+  async addPhotos(names, { hue = 0, scale = 1, inTrash = false, page = this.page } = {}) {
+    await page.evaluate(async ({ names, hue, scale, inTrash, trashFolder }) => {
       let folder = await navigator.storage.getDirectory()
       if (inTrash) folder = await folder.getDirectoryHandle(trashFolder)
       const canvas = document.createElement('canvas')
-      canvas.width = 400
-      canvas.height = 600
+      canvas.width = 400 * scale
+      canvas.height = 600 * scale
       const ctx = canvas.getContext('2d')
+      ctx.scale(scale, scale)
       ctx.font = '60px sans-serif'
       const recordCanvas = async () => {
         const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' })
@@ -110,7 +114,7 @@ class Grimer {
         await writable.write(content)
         await writable.close()
       }
-    }, { names, hue, inTrash, trashFolder: TRASH_FOLDER })
+    }, { names, hue, scale, inTrash, trashFolder: TRASH_FOLDER })
   }
 
   /** Replaces a photo in the trash with another one that has the same name and size. */

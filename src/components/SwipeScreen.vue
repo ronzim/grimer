@@ -19,13 +19,23 @@ const SWIPE_THRESHOLD = 100 // px needed to choose
 const DIRECTION_THRESHOLD = 10 // px after which the gesture is horizontal or ignored
 
 const visibleFile = shallowRef(null) // the last file that got on screen
+let visibleSince = 0
 const canDelete = computed(() => visibleFile.value === props.file)
 // The next file waits for the current one to be visible, not to slow it down
 const cards = computed(() => canDelete.value && props.nextFile ? [props.file, props.nextFile] : [props.file])
 
 const xOffset = ref(0)
-const pressedFile = shallowRef(null) // the file that was visible when the finger, or the mouse button, went down
+const pressedFile = shallowRef() // the file that was visible when a finger, a mouse button or a key went down
+const isNewPhoto = ref(false) // since the last choice, and until the next gesture
 let gesture = null // the swipe in progress: { pointerId, startX, startY, isHorizontal }
+
+const onVisible = (file) => {
+  visibleFile.value = file
+  visibleSince = performance.now()
+}
+
+// While the browser is busy drawing a photo, events wait: they are about what was on screen when they happened
+const visibleFileAt = (e) => e.timeStamp >= visibleSince ? visibleFile.value : null
 
 const resetGesture = () => {
   gesture = null
@@ -37,9 +47,10 @@ const resetGesture = () => {
 const onPointerDown = (e) => {
   resetGesture()
   if (!e.isPrimary) return // another finger is already down
-  pressedFile.value = visibleFile.value
+  pressedFile.value = visibleFileAt(e)
   // Buttons are outside the card, and the browser keeps the events of the video controls to itself
   if (!e.target.closest('.card-area') || document.fullscreenElement) return
+  isNewPhoto.value = false
   gesture = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, isHorizontal: false }
 }
 
@@ -66,7 +77,7 @@ const onPointerUp = (e) => {
   resetGesture()
   if (!isSwipe) return
   if (dx < 0) handleKeep()
-  else if (pressedFile.value === props.file) handleDelete()
+  else handleDelete(pressedFile.value)
 }
 
 const onPointerCancel = (e) => {
@@ -80,20 +91,31 @@ const onTouchMove = (e) => {
   if (e.touches.length > 1) resetGesture()
 }
 
-const onDeleteClick = (e) => {
-  // Like a swipe, a press may start before the photo is visible. Detail is 0 for the keyboard, which has no press
-  if (e.detail === 0 || pressedFile.value === props.file) handleDelete()
+const onKeyDown = (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  if (e.repeat) e.preventDefault() // or Enter, held down, would choose again and again
+  else pressedFile.value = visibleFileAt(e)
 }
 
-const handleDelete = () => {
-  if (!canDelete.value) return
+const onDeleteClick = (e) => {
+  // Assistive technologies click without pressing anything
+  handleDelete(pressedFile.value === undefined ? visibleFileAt(e) : pressedFile.value)
+}
+
+const handleDelete = (seenFile) => {
+  if (!props.file || seenFile !== props.file) return // the choice started before the photo was visible
   props.onMarkDelete(props.file)
-  props.onNext()
+  goNext()
 }
 
 const handleKeep = () => {
   if (!props.file) return
   props.onKeep(props.file)
+  goNext()
+}
+
+const goNext = () => {
+  isNewPhoto.value = true
   props.onNext()
 }
 </script>
@@ -106,6 +128,8 @@ const handleKeep = () => {
     @pointerup="onPointerUp"
     @pointercancel="onPointerCancel"
     @touchmove="onTouchMove"
+    @keydown="onKeyDown"
+    @click="pressedFile = undefined"
   >
     <div v-if="file" class="top-actions">
       <button v-if="markedCount > 0" @click="onReview">Review {{ markedCount }} marked</button>
@@ -115,7 +139,7 @@ const handleKeep = () => {
     <!-- The area stays still: a swipe can start on it while the card is moving back to its place -->
     <div v-if="file" class="card-area">
       <!-- inert while it is dragged: a second finger on the video controls would not reach us otherwise -->
-      <div class="card-wrapper" :inert="xOffset !== 0" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
+      <div class="card-wrapper" :class="{ 'new-photo': isNewPhoto }" :inert="xOffset !== 0" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
         <!-- With the same key, the preloaded card becomes the current one without loading again -->
         <MediaCard
           v-for="card in cards"
@@ -123,7 +147,7 @@ const handleKeep = () => {
           :class="{ preloading: card !== file }"
           :fileHandle="card"
           :isActive="card === file"
-          :onVisible="(shown) => visibleFile = shown"
+          :onVisible="onVisible"
         />
 
         <!-- Overlay Labels -->
@@ -175,6 +199,10 @@ const handleKeep = () => {
 
 .card-wrapper:not(:active) {
   transition: transform 0.3s ease-out; /* Snap back */
+}
+
+.card-wrapper.new-photo {
+  transition: none; /* It is in its place at once, it does not come from where the last one was released */
 }
 
 .preloading {

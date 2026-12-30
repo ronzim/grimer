@@ -6,7 +6,7 @@ const props = defineProps({
     type: Object,
     required: true
   },
-  isActive: Boolean, // false while the card is only preloading
+  isActive: Boolean, // false while the card is only preloading, hidden
   onVisible: Function // called with the file when it is on screen, or the message that it cannot be shown
 })
 
@@ -14,6 +14,7 @@ const objectUrl = ref(null)
 const isVideo = ref(false)
 const state = ref('loading') // loading, loaded, failed
 const image = ref(null)
+const isCovered = ref(false) // a big photo is ready, but "Loading..." must take the place of the previous one first
 
 watch(() => props.fileHandle, async (fileHandle, _, onCleanup) => {
   let url = null
@@ -24,6 +25,7 @@ watch(() => props.fileHandle, async (fileHandle, _, onCleanup) => {
   })
 
   objectUrl.value = null
+  isCovered.value = false
   state.value = 'loading'
   try {
     const file = await fileHandle.getFile()
@@ -42,26 +44,59 @@ const onMediaEvent = (e, newState) => {
   if (e.target.src === objectUrl.value) state.value = newState // not an event of the previous file
 }
 
+// Drawing takes time even after decode(), over a second for the biggest photos, and until then the previous
+// one is still on screen. Only this entry tells when it is over.
+const canSeeDrawing = PerformanceObserver.supportedEntryTypes.includes('element')
+
+watch(image, (img, _, onCleanup) => {
+  if (!img || !props.onVisible || !canSeeDrawing) return
+  const observer = new PerformanceObserver((list) => {
+    if (list.getEntries().some((entry) => entry.element === img)) props.onVisible(props.fileHandle)
+  })
+  observer.observe({ type: 'element' })
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
+
+// The browser may not keep bigger photos decoded (100 MB), so preloading does not make them faster to draw
+const BIG_PHOTO = 25e6 // pixels
+
+const nextFrame = () => new Promise(requestAnimationFrame)
+
 watch([state, () => props.isActive], async (_new, _old, onCleanup) => {
   // Decoding needs a lot of memory: only for who waits for it, not for every photo of the review
   if (state.value === 'loading' || !props.onVisible) return
   let isSuperseded = false
   onCleanup(() => { isSuperseded = true })
-  try {
-    await image.value?.decode() // while preloading too: when its turn comes it is ready
-  } catch (err) {
+
+  const img = image.value
+  if (img && img.naturalWidth * img.naturalHeight > BIG_PHOTO) {
+    isCovered.value = true
+    if (!props.isActive) return
+    await nextFrame()
+    await nextFrame()
     if (isSuperseded) return
-    console.error('Error decoding file:', err)
-    state.value = 'failed'
-    return
+    isCovered.value = false
+  } else if (img) {
+    try {
+      await img.decode() // while preloading too: when its turn comes it is ready
+    } catch (err) {
+      if (isSuperseded) return
+      console.error('Error decoding file:', err)
+      state.value = 'failed'
+      return
+    }
   }
+  if (img && canSeeDrawing) return
+
+  await nextFrame()
+  await nextFrame()
   if (!isSuperseded && props.isActive) props.onVisible(props.fileHandle)
 }, { flush: 'post' })
 </script>
 
 <template>
   <div class="media-card">
-    <div v-if="state === 'loading'" class="loading">Loading...</div>
+    <div v-if="state === 'loading' || isCovered" class="loading">Loading...</div>
     <div v-if="state === 'failed'" class="error">Cannot show {{ fileHandle.name }}</div>
     <template v-else-if="objectUrl">
       <!-- loadeddata may never come: to save data, a phone may read only the metadata until it plays -->
@@ -72,7 +107,7 @@ watch([state, () => props.isActive], async (_new, _old, onCleanup) => {
         playsinline
         preload="metadata"
         class="media-content"
-        @loadedmetadata="onMediaEvent($event, 'loaded')"
+        @loadedmetadata="onMediaEvent($event, $event.target.videoWidth ? 'loaded' : 'failed')"
         @error="onMediaEvent($event, 'failed')"
       ></video>
       <img 
@@ -81,6 +116,9 @@ watch([state, () => props.isActive], async (_new, _old, onCleanup) => {
         :src="objectUrl" 
         :alt="fileHandle.name" 
         class="media-content"
+        :class="{ covered: isCovered }"
+        elementtiming="photo"
+        :decoding="onVisible ? 'sync' : 'auto'"
         draggable="false"
         @load="onMediaEvent($event, 'loaded')"
         @error="onMediaEvent($event, 'failed')"
@@ -111,6 +149,10 @@ watch([state, () => props.isActive], async (_new, _old, onCleanup) => {
 
 video.media-content {
   pointer-events: auto; /* Allow video controls */
+}
+
+.covered {
+  visibility: hidden;
 }
 
 .error {
