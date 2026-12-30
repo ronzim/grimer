@@ -1,15 +1,18 @@
 <script setup>
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import MediaCard from './MediaCard.vue'
 
 const props = defineProps({
   file: Object, // undefined when every file has been swiped
   nextFile: Object, // preloaded; undefined on the last file
+  index: Number, // of the file; equal to totalCount when every file has been swiped
+  totalCount: Number,
   markedCount: Number,
   trashCount: Number,
   onMarkDelete: Function,
   onKeep: Function,
   onNext: Function,
+  onUndo: Function,
   onReview: Function,
   onOpenTrash: Function,
   onSelectFolder: Function
@@ -18,15 +21,18 @@ const props = defineProps({
 const SWIPE_THRESHOLD = 100 // px needed to choose
 const DIRECTION_THRESHOLD = 10 // px after which the gesture is horizontal or ignored
 
-const visibleFile = shallowRef(null) // the last file that got on screen
+const visibleFile = shallowRef(null) // the current file, once it is on screen
 let visibleSince = 0
 const canDelete = computed(() => visibleFile.value === props.file)
 // The next file waits for the current one to be visible, not to slow it down
 const cards = computed(() => canDelete.value && props.nextFile ? [props.file, props.nextFile] : [props.file])
 
+// A file that comes back with "Undo" is loaded again: that it was visible before does not count
+watch(() => props.file, () => { visibleFile.value = null })
+
 const xOffset = ref(0)
 const pressedFile = shallowRef() // the file that was visible when a finger, a mouse button or a key went down
-const isNewPhoto = ref(false) // since the last choice, and until the next gesture
+const isNewPhoto = ref(false) // since the last choice or "Undo", and until the next gesture
 let gesture = null // the swipe in progress: { pointerId, startX, startY, isHorizontal }
 
 const onVisible = (file) => {
@@ -118,6 +124,11 @@ const goNext = () => {
   isNewPhoto.value = true
   props.onNext()
 }
+
+const handleUndo = () => {
+  isNewPhoto.value = true
+  props.onUndo()
+}
 </script>
 
 <template>
@@ -131,9 +142,14 @@ const goNext = () => {
     @keydown="onKeyDown"
     @click="pressedFile = undefined"
   >
-    <div v-if="file" class="top-actions">
-      <button v-if="markedCount > 0" @click="onReview">Review {{ markedCount }} marked</button>
-      <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
+    <div class="top-bar">
+      <span v-if="file" class="counter">{{ index + 1 }} / {{ totalCount }}</span>
+      <div v-if="file" class="top-actions">
+        <button v-if="markedCount > 0" @click="onReview">Review {{ markedCount }} marked</button>
+        <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
+      </div>
+      <!-- Always there and always in the same place: a second quick tap must not find another button -->
+      <button class="btn-undo" :disabled="index === 0" @click="handleUndo">Undo</button>
     </div>
 
     <!-- The area stays still: a swipe can start on it while the card is moving back to its place -->
@@ -236,12 +252,52 @@ const goNext = () => {
   transform: rotate(15deg);
 }
 
-.top-actions {
+/* It fills the space above the card */
+.top-bar {
   position: absolute;
-  top: calc(20px + env(safe-area-inset-top, 0px));
-  display: flex;
-  gap: 20px;
+  top: 0;
+  width: 90%;
+  height: 15%;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  display: grid;
+  grid-template: "counter actions undo" / 1fr auto 1fr;
+  align-content: safe center;
+  align-items: center;
+  gap: 8px;
   z-index: 5;
+  font-size: 0.85rem; /* counter and buttons have to fit in 320 px */
+  white-space: nowrap;
+}
+
+.top-bar button {
+  padding: 0.7em;
+}
+
+.counter {
+  grid-area: counter;
+  justify-self: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-undo {
+  grid-area: undo;
+  justify-self: end;
+}
+
+@media (max-width: 599px) {
+  .top-bar {
+    /* The second row keeps its space when it is empty, or "Undo" would move */
+    grid-template: "counter undo" auto "actions actions" minmax(2.8em, auto) / 1fr auto;
+  }
 }
 
 .empty-state {
@@ -252,7 +308,7 @@ const goNext = () => {
 
 .controls {
   position: absolute;
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(min(20px, 3%) + env(safe-area-inset-bottom, 0px)); /* less in landscape, not to cover the photo */
   display: flex;
   gap: 20px;
   z-index: 5;

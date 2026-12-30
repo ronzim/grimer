@@ -23,3 +23,46 @@ test('the page may use the whole screen: without this, phones do not tell how ta
   await grimer.open(['1.jpg'])
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/)
 })
+
+for (const [width, height] of [[320, 640], [390, 800], [800, 360], [1280, 800]]) {
+  test.describe(`${width}x${height}`, () => {
+    test.use({ viewport: { width, height } })
+
+    test('buttons, counter and photo do not overlap, and "Undo" never moves', async ({ grimer, page }) => {
+      await grimer.open(['1.jpg', '2.jpg', '3.jpg', '4.jpg'])
+      const undoPlace = await grimer.undoButton.boundingBox()
+      await grimer.tapDelete()
+      await grimer.reviewButton.tap()
+      await grimer.moveToTrashButton.tap()
+      await grimer.tapDelete()
+      await expect(grimer.trashButton).toBeVisible()
+
+      const elements = [grimer.undoButton, grimer.counter, grimer.reviewButton, grimer.trashButton, grimer.keepButton, grimer.deleteButton]
+      for (const element of elements) { // no need for a folder of thousands of photos: only the space they take matters
+        await element.evaluate((el) => { el.textContent = el.textContent.replace(/\d+/g, '9999') })
+      }
+      await expect(grimer.counter).toHaveText('9999 / 9999')
+      await expect(grimer.reviewButton).toHaveText('Review 9999 marked')
+      await expect(grimer.trashButton).toHaveText('Trash (9999)')
+
+      const boxes = await Promise.all([...elements, page.locator('.card-area')].map((element) => element.boundingBox()))
+      for (const [i, a] of boxes.entries()) {
+        expect(a.x).toBeGreaterThanOrEqual(0)
+        expect(a.y).toBeGreaterThanOrEqual(0)
+        expect(a.x + a.width).toBeLessThanOrEqual(width)
+        expect(a.y + a.height).toBeLessThanOrEqual(height)
+        for (const b of boxes.slice(i + 1)) {
+          const isApart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+          expect(isApart, `${JSON.stringify(a)} and ${JSON.stringify(b)}`).toBe(true)
+        }
+      }
+      expect(boxes[0]).toEqual(undoPlace)
+
+      await grimer.keepButton.tap()
+      await grimer.keepButton.tap()
+      await grimer.backButton.tap()
+      await expect(grimer.allDone).toBeVisible()
+      expect(await grimer.undoButton.boundingBox()).toEqual(undoPlace)
+    })
+  })
+}

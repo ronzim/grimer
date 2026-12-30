@@ -78,6 +78,13 @@ const handleNext = () => {
   if (currentIndex.value >= files.value.length && markedFiles.size > 0) openReview()
 }
 
+/** Back to the previous file still in the folder, as if it had never been judged. */
+const handleUndo = () => {
+  if (currentIndex.value === 0) return
+  currentIndex.value--
+  markedFiles.delete(files.value[currentIndex.value])
+}
+
 const openReview = () => {
   currentView.value = 'review'
 }
@@ -231,11 +238,14 @@ const handleEmptyTrash = exclusive(async () => {
       v-if="currentView === 'swiping' && !isLoading"
       :file="files[currentIndex]"
       :nextFile="files[currentIndex + 1]"
+      :index="currentIndex"
+      :totalCount="files.length"
       :markedCount="markedFiles.size"
       :trashCount="trashFiles.length"
       :onMarkDelete="handleMarkDelete"
       :onKeep="handleKeep"
       :onNext="handleNext"
+      :onUndo="handleUndo"
       :onReview="openReview"
       :onOpenTrash="handleOpenTrash"
       :onSelectFolder="handleSelectFolder"
