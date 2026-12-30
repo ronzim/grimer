@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import FileGridScreen from './FileGridScreen.vue'
 
 const props = defineProps({
@@ -12,6 +12,13 @@ const props = defineProps({
 
 const markedArray = computed(() => Array.from(props.markedFiles))
 
+// The review opens by itself after the last choice, and "Move to trash" can appear right under the finger:
+// the next tap of someone going fast must not confirm a review they have not seen
+const CONFIRM_DELAY = 600 // ms
+const isReady = ref(false)
+let timer
+onMounted(() => { timer = setTimeout(() => { isReady.value = true }, CONFIRM_DELAY) })
+onUnmounted(() => clearTimeout(timer))
 </script>
 
 <template>
@@ -28,7 +35,7 @@ const markedArray = computed(() => Array.from(props.markedFiles))
       <p>{{ markedArray.length }} items selected</p>
       <small>You can restore them from the trash. Space is freed only when you empty it.</small>
     </div>
-    <button class="delete-btn" :disabled="isBusy" @click="onMoveToTrash">
+    <button class="delete-btn" :disabled="isBusy || !isReady" @click="onMoveToTrash">
       {{ isBusy ? 'Moving...' : 'Move to trash' }}
     </button>
   </FileGridScreen>
