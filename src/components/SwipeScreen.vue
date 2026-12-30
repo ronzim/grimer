@@ -93,7 +93,8 @@ const handleKeep = () => {
   >
     <button v-if="file && markedCount > 0" class="btn-review" @click="onReview">Review {{ markedCount }} marked</button>
 
-    <div v-if="file" class="card-wrapper" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
+    <!-- inert while it is dragged: a second finger on the video controls would not reach us otherwise -->
+    <div v-if="file" class="card-wrapper" :inert="xOffset !== 0" :style="{ transform: `translateX(${xOffset}px) rotate(${xOffset * 0.05}deg)` }">
       <MediaCard :fileHandle="file" :isActive="true" />
       
       <!-- Overlay Labels -->

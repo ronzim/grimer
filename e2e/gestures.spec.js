@@ -244,6 +244,12 @@ test.describe('video', () => {
       await grimer.moveTouch([[100, 400], finger], [[300, 400], finger])
       await grimer.touch('touchEnd')
     })
+    await expectNoChoice(grimer, async () => {
+      await grimer.touch('touchStart', [100, 400])
+      await grimer.moveTouch([[100, 400]], [[300, 400]])
+      await grimer.touch('touchStart', [300, 400], finger) // nothing moves from here on
+      await grimer.touch('touchEnd')
+    })
   })
 
   test('a drag on a full screen video chooses nothing', async ({ grimer }) => {
