@@ -1,10 +1,12 @@
 # AGENTS.md — Grimer
 
-PWA per ripulire in fretta le foto del telefono: una foto alla volta, swipe a destra per cancellare, a sinistra per tenere, poi review e cancellazione. Dispositivo di riferimento: Chrome su Android.
+PWA per ripulire in fretta le foto del telefono: una foto alla volta, swipe a destra per cancellare, a sinistra per tenere, poi review e cestino. Dispositivo di riferimento: Chrome su Android.
 
 ## Vincoli di progetto
 - **Mai cancellare una foto che l'utente non ha scelto di cancellare.** Vale più di ogni altra cosa: nel dubbio, la foto resta.
-- Si cancella solo dopo la review e una conferma esplicita.
+- Dopo la review le foto vanno nel cestino (`_Grimer trash`, dentro la cartella scelta) e si possono ripristinare. Si eliminano per sempre solo svuotandolo, dopo una conferma esplicita.
+- I file si spostano con `move()` o, se non va, con copia, confronto del contenuto e solo dopo rimozione dell'originale. Mai sovrascrivere un file; se lo spostamento non riesce, il file resta dov'è.
+- Il cestino non compare mai nello swipe e, se non è vuoto, resta sempre raggiungibile.
 - Vale sempre l'ultima scelta fatta su una foto, e solo su una foto che era visibile in quel momento.
 - Le foto restano sul dispositivo: niente upload, niente servizi esterni, niente analytics sui contenuti.
 
@@ -17,11 +19,14 @@ Deviazioni di oggi:
 - deploy su GitHub Pages, non Vercel
 
 ## Struttura
-- `src/App.vue` — stato dell'app (intro → swipe → review) e cancellazione
+- `src/App.vue` — stato dell'app (intro → swipe → review → cestino) e operazioni sui file
 - `src/components/SwipeScreen.vue` — gesti e scelta
-- `src/components/ReviewScreen.vue` — foto segnate, ripristino, conferma
+- `src/components/ReviewScreen.vue` — foto segnate, ripristino, spostamento nel cestino
+- `src/components/TrashScreen.vue` — foto nel cestino, ripristino, svuotamento
+- `src/components/FileGridScreen.vue` — griglia comune a review e cestino
 - `src/components/MediaCard.vue` — caricamento e anteprima di foto e video
 - `src/utils/fileScanner.js` — lettura della cartella ed estensioni supportate
+- `src/utils/trash.js` — cestino: spostamento sicuro tra cartelle, elenco, nomi liberi
 
 ## Comandi
 ```bash

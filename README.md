@@ -1,6 +1,6 @@
 # Grimer
 
-A browser-based media cleaner that lets you swipe through the files in a local folder — swipe right to mark for deletion, swipe left to keep — then review and permanently delete the unwanted ones.
+A browser-based media cleaner that lets you swipe through the files in a local folder — swipe right to mark for deletion, swipe left to keep — then review the unwanted ones and move them to a trash you can restore from.
 
 ## How it works
 
@@ -8,8 +8,18 @@ A browser-based media cleaner that lets you swipe through the files in a local f
 2. **Swipe** — media files are shown one at a time as cards:
    - Swipe / drag **right** (or click *Delete*) to mark a file for deletion.
    - Swipe / drag **left** (or click *Keep*) to keep the file.
-3. **Review** — once all files have been swiped, a grid shows every file marked for deletion. You can restore individual files before committing.
-4. **Delete** — confirm to permanently remove the marked files from disk.
+3. **Review** — once all files have been swiped, or whenever you like, a grid shows every file marked for deletion. You can restore individual files before committing.
+4. **Move to trash** — the marked files are moved to the trash. Nothing is deleted yet, and no space is freed.
+5. **Trash** — open it with *Trash (N)*, while swiping or at the end of the folder. You can restore one file or all of them, or empty the trash: only this deletes the files permanently and frees up space.
+
+### The trash
+
+The trash is a subfolder named `_Grimer trash` inside the folder you opened. It is created the first time it is needed, it is still there when you open the same folder again, and its files are never shown while swiping.
+
+- Files are never overwritten: if the name is already in use, the file becomes `photo (1).jpg`, both in the trash and when it is restored.
+- Where the browser cannot move files, Grimer copies them, compares the copy with the original and only then removes the original. The content is the same, but the modification date changes, and there must be enough free space for the copy.
+- If a file cannot be moved it stays where it is, and in the review.
+- A `.nomedia` file in the trash asks the Android gallery not to show its photos.
 
 ## Supported file types
 

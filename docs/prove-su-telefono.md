@@ -1,0 +1,20 @@
+# Prove su telefono
+
+Cose che i test automatici non possono confermare del tutto: si provano a mano, con Chrome su Android.
+
+## Cestino (#35)
+
+Usare una cartella di prova con copie di qualche foto e di un video, non la cartella della fotocamera. Con un gestore di file si controlla cosa c'è davvero nella cartella e in `_Grimer trash`.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Segnare due foto e un video, poi "Move to trash" | I tre file sono in `_Grimer trash`, si aprono e hanno la stessa dimensione di prima; nella cartella non ci sono più |
+| Guardare la data di modifica dei file nel cestino | Uguale a prima se il browser sa spostarli. Se è quella di adesso li ha copiati: va bene, ma annotarlo nella #35 |
+| Spostare nel cestino un video di qualche centinaio di MB | Finisce senza bloccare l'app; annotare quanto ci mette |
+| Lo stesso video con poco spazio libero sul telefono | Se lo spazio non basta: "Failed: 1", il video resta nella cartella e in review, nel cestino non resta niente |
+| Chiudere Chrome, riaprire Grimer e la stessa cartella | "Trash (N)" c'è ancora e le foto nel cestino non compaiono nello swipe |
+| "Restore" su una foto, poi "Restore all" | Le foto tornano nella cartella, si aprono e sono intatte |
+| Mettere nella cartella una foto con lo stesso nome di una nel cestino, poi ripristinare | Ci sono tutte e due: quella ripristinata si chiama `nome (1).jpg` |
+| "Empty trash", prima annullando e poi confermando | Annullando non cambia niente; confermando spariscono solo i file del cestino e lo spazio libero aumenta |
+| Aprire la galleria (Google Foto e quella del telefono) con delle foto nel cestino, e di nuovo dopo il ripristino | Nel cestino non si vedono, grazie a `.nomedia`; dopo il ripristino tornano, nello stesso punto di prima. Annotare cosa succede |
+| Controllare i file nascosti in `_Grimer trash` dopo più spostamenti | C'è un solo `.nomedia` |
