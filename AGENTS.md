@@ -1,6 +1,6 @@
 # AGENTS.md — Grimer
 
-App per ripulire in fretta le foto del telefono: una foto alla volta, swipe a destra per cancellare, a sinistra per tenere, poi review e cancellazione.
+PWA per ripulire in fretta le foto del telefono: una foto alla volta, swipe a destra per cancellare, a sinistra per tenere, poi review e cancellazione. Dispositivo di riferimento: Chrome su Android.
 
 ## Vincoli di progetto
 - **Mai cancellare una foto che l'utente non ha scelto di cancellare.** Vale più di ogni altra cosa: nel dubbio, la foto resta.
@@ -12,7 +12,8 @@ App per ripulire in fretta le foto del telefono: una foto alla volta, swipe a de
 Stack comune dei progetti personali: TypeScript, npm, Vite, Vue 3 + Tailwind + daisyUI, ESLint, Vitest, Playwright.
 Deviazioni di oggi:
 - JavaScript, non ancora TypeScript (#24); CSS a mano, senza Tailwind e daisyUI (#27)
-- nessun backend: File System Access API, solo browser Chromium (app nativa con Capacitor: #10)
+- nessun backend: File System Access API, solo browser Chromium
+- app nativa con Capacitor rimandata (deciso il 30.12.2026): #10 e #28–#34 non si lavorano finché Mattia non le riprende
 - deploy su GitHub Pages, non Vercel
 
 ## Struttura
