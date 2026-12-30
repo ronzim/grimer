@@ -83,3 +83,37 @@ test('a tap right after the last choice does not confirm the review, one a littl
   expect(grimer.dialogs).toEqual(['Moved 2 files to trash.'])
   expect(await grimer.trashOnDisk()).toEqual(all)
 })
+
+test('the review tells how much space the marked photos take, also after "Restore"', async ({ grimer, page }) => {
+  await grimer.open(['1.jpg', '2.jpg', '3.jpg', '4.jpg'])
+  const spaceOf = (names) => page.evaluate(async (names) => {
+    const folder = await navigator.storage.getDirectory()
+    let bytes = 0
+    for (const name of names) bytes += (await (await folder.getFileHandle(name)).getFile()).size
+    return `${Math.round(bytes / 1000)} KB`
+  }, names)
+  const [first, second, third] = [await grimer.tapDelete(), await grimer.tapDelete(), await grimer.tapDelete()]
+  const spaces = [await spaceOf([first, second, third]), await spaceOf([second, third]), await spaceOf([third])]
+  expect(new Set(spaces).size).toBe(3)
+  const summary = page.locator('footer p')
+
+  await grimer.reviewButton.tap()
+  await expect(summary).toHaveText(`3 items selected, ${spaces[0]}`)
+  await grimer.backButton.tap()
+
+  // "Restore" while the space is still being calculated: the result that arrives late is not shown
+  const release = await grimer.hold('getFile', first)
+  await grimer.reviewButton.tap()
+  await expect(summary).toHaveText('3 items selected')
+  await grimer.reviewItems.first().getByRole('button', { name: 'Restore' }).tap()
+  await expect(summary).toHaveText(`2 items selected, ${spaces[1]}`)
+  await release()
+  await page.waitForTimeout(300) // the time to show it by mistake
+  await expect(summary).toHaveText(`2 items selected, ${spaces[1]}`)
+
+  await grimer.restoreButton(second).tap()
+  await expect(summary).toHaveText(`1 items selected, ${spaces[2]}`)
+  await grimer.backButton.tap()
+  await expect(grimer.reviewButton).toHaveText('Review 1 marked')
+  await expect(grimer.counter).toHaveText('4 / 4')
+})

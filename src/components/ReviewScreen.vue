@@ -1,6 +1,8 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import FileGridScreen from './FileGridScreen.vue'
+import { formatSize } from '../utils/formatSize'
+import { totalSize } from '../utils/trash'
 
 const props = defineProps({
   markedFiles: Set,
@@ -11,6 +13,16 @@ const props = defineProps({
 })
 
 const markedArray = computed(() => Array.from(props.markedFiles))
+
+const size = ref(null) // in bytes; null while it is being calculated
+watch(markedArray, async (files, _, onCleanup) => {
+  let isSuperseded = false
+  onCleanup(() => { isSuperseded = true })
+
+  size.value = null
+  const total = await totalSize(files)
+  if (!isSuperseded) size.value = total
+}, { immediate: true })
 
 // The review opens by itself after the last choice, and "Move to trash" can appear right under the finger:
 // the next tap of someone going fast must not confirm a review they have not seen
@@ -32,7 +44,7 @@ onUnmounted(() => clearTimeout(timer))
     :onBack="onBack"
   >
     <div>
-      <p>{{ markedArray.length }} items selected</p>
+      <p>{{ markedArray.length }} items selected<template v-if="size !== null">, {{ formatSize(size) }}</template></p>
       <small>You can restore them from the trash. Space is freed only when you empty it.</small>
     </div>
     <button class="delete-btn" :disabled="isBusy || !isReady" @click="onMoveToTrash">
