@@ -1,7 +1,9 @@
-const ALLOWED_EXTENSIONS = new Set([
-  'jpg', 'jpeg', 'png', 'gif', 'webp',
-  'mp4', 'mov', 'webm', 'mkv'
-])
+const VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'mkv'])
+const ALLOWED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', ...VIDEO_EXTENSIONS])
+
+const extensionOf = (name) => name.toLowerCase().split('.').pop()
+
+export const isVideo = (name) => VIDEO_EXTENSIONS.has(extensionOf(name))
 
 export async function scanDirectory(dirHandle) {
   const files = []
@@ -9,10 +11,7 @@ export async function scanDirectory(dirHandle) {
   // Iterate through the directory
   for await (const entry of dirHandle.values()) {
     if (entry.kind === 'file') {
-      const name = entry.name.toLowerCase()
-      const ext = name.split('.').pop()
-      
-      if (ALLOWED_EXTENSIONS.has(ext)) {
+      if (ALLOWED_EXTENSIONS.has(extensionOf(entry.name))) {
         files.push(entry) // Keep the handle
       }
     }

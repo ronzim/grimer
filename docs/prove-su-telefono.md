@@ -90,3 +90,16 @@ Usare la cartella di prova del cestino. Provare le prime tre righe sia in Chrome
 | Lasciare Grimer in background per qualche ora, usando altre app, poi tornarci | Se la pagina si è ricaricata, "Resume" riporta allo stesso punto |
 | Con la cartella della fotocamera e almeno qualche centinaio di foto già giudicate: fare degli swipe veloci, senza spostare niente nel cestino | Gli swipe restano fluidi come all'inizio |
 | In una scheda in incognito, senza altro di importante aperto in Chrome: aprire la cartella di prova, fare una scelta, ricaricare la pagina; poi toccare "Resume" | Dopo la ricarica Grimer si apre normalmente. Annotare nella #12 se con "Resume" Chrome si chiude: succede con Chrome 153 su computer, per un suo difetto |
+
+## Miniature in review e nel cestino (#16)
+
+Usare una cartella di prova con le copie di almeno cento foto della fotocamera (meglio trecento), qualche screenshot lungo o panoramica e due o tre video, uno girato in verticale.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Segnare tutte le foto, aprire la review e scorrerla fino in fondo, prima piano e poi veloce | Si apre subito. Scorrendo piano le miniature sono già pronte; scorrendo veloce si vede "Loading..." e compaiono appena ci si ferma. Annotare nella #16 quanto ci mettono |
+| Guardare foto verticali, panoramiche e screenshot lunghi | Sono dritti, interi, non deformati e abbastanza nitidi da riconoscerli |
+| Guardare i video, anche con il Risparmio dati attivo | Si vede il primo fotogramma, dritto, con il segno ▶ in alto a destra; nessun lettore e nessun suono. Se al suo posto c'è il nome del file, annotarlo nella #16 |
+| Scorrere veloce e toccare subito "Restore" su una foto che è ancora "Loading..." | Sparisce solo quella; le altre miniature non si ricaricano |
+| Dalla review passare per un minuto a un'altra app pesante (fotocamera, un gioco) e tornare | Le miniature si vedono ancora, e se Chrome non ha ricaricato la pagina le foto segnate ci sono tutte |
+| Spostare tutto nel cestino, aprirlo e ripetere la prima prova | Come nella review |
