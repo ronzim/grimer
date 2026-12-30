@@ -51,13 +51,26 @@ describe('applyChoices', () => {
 })
 
 describe('without IndexedDB, as here', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('there is no session, and nothing fails', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(await loadSession()).toBeNull()
     await saveSession({ folder: {}, sortOrder: 'newest', judged: [] })
     await saveSession(null)
+    expect(pendingSaves.value).toBe(0)
+  })
+  it('when the browser never answers a save gives up: thousands of them must not pile up in memory', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.useFakeTimers()
+    vi.stubGlobal('indexedDB', { open: () => ({}) })
+    saveSession({ folder: {}, sortOrder: 'newest', judged: [] })
+    expect(pendingSaves.value).toBe(1)
+    await vi.advanceTimersByTimeAsync(10_000)
     expect(pendingSaves.value).toBe(0)
   })
 })

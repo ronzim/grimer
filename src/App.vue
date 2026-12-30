@@ -8,7 +8,7 @@ import TrashScreen from './components/TrashScreen.vue'
 import { scanDirectory } from './utils/fileScanner'
 import { formatSize } from './utils/formatSize'
 import { loadSortOrder, readDetails, saveSortOrder, sortByDate } from './utils/photoOrder'
-import { applyChoices, loadSession, pendingSaves, saveSession } from './utils/session'
+import { applyChoices, loadSession, loadSessionToResume, pendingSaves, saveSession } from './utils/session'
 import { createMover, listTrash, openTrash, readStamp, readStamps, totalSize, TRASH_FOLDER } from './utils/trash'
 import { applyUpdatesWhen } from './utils/pwa'
 
@@ -39,6 +39,7 @@ applyUpdatesWhen(computed(() => currentView.value === 'intro' && !isSelecting.va
 watch(sortOrder, saveSortOrder)
 
 loadSession().then((session) => { savedSession.value = session })
+setTimeout(() => { savedSession.value ??= null }, 2000) // the first screen does not wait forever: "Resume" can come later
 
 // After every change, and not when the app is closed: a phone may close it without a word
 watch([files, currentIndex, () => markedFiles.size], () => {
@@ -79,7 +80,7 @@ const handleSelectFolder = opening(async () => {
 
 const handleResume = opening(async () => {
   // Again, because another tab may have changed it. It is quick: the permission needs a tap that has just happened
-  const session = savedSession.value = await loadSession({ withFolder: true })
+  const session = savedSession.value = await loadSessionToResume()
   if (!session) {
     alert('There is nothing to resume any more.')
     return

@@ -37,6 +37,9 @@ const clickAndReload = (grimer, button, { times = 1 } = {}) => Promise.all([
   }, times)
 ])
 
+/** After each save the app checks that its folder is still there: from now on the answer never comes. */
+const stopFolderCheck = (page) => page.evaluate(() => { IDBObjectStore.prototype.getKey = () => ({}) })
+
 test('reload midway, then "Resume": same photo, same marks, and only those photos go to the trash', async ({ grimer, page }) => {
   await grimer.open(PHOTOS)
   await page.goto('')
@@ -220,6 +223,35 @@ test.describe('the app is closed right after', () => {
   })
 })
 
+test('the folder is saved when it is opened, not at every choice: if the app is closed meanwhile the choice is lost', async ({ grimer, page }) => {
+  await page.addInitScript(() => {
+    window.folderWrites = 0
+    const { put } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (value instanceof FileSystemHandle) window.folderWrites++
+      return put.call(this, value, key)
+    }
+  })
+  const folderWrites = () => page.evaluate(() => window.folderWrites)
+  const chooseAndUndo = async () => {
+    const restored = await grimer.tapDelete()
+    await grimer.tapDelete()
+    await grimer.undoButton.tap()
+    await grimer.reviewButton.tap()
+    await grimer.restoreButton(restored).tap()
+    await grimer.backButton.tap()
+    await grimer.tapKeep()
+  }
+  await grimer.open(PHOTOS)
+  await chooseAndUndo()
+  expect(await folderWrites()).toBe(1)
+  await grimer.resume()
+  await chooseAndUndo()
+  expect(await folderWrites()).toBe(0)
+  await page.goto('')
+  await expect(grimer.introText).toHaveText(summary(4, 0))
+})
+
 test('closed halfway through a move to the trash: the photos already moved are in the trash, the others still marked', async ({ grimer }) => {
   await grimer.open(PHOTOS)
   const all = await grimer.contentOnDisk()
@@ -277,6 +309,7 @@ test('at the end of a folder without marked photos there is nothing to resume, u
   await grimer.tapKeep()
   await grimer.tapKeep()
   await expect(grimer.allDone).toBeVisible()
+  await stopFolderCheck(page) // the folder has to be saved again with "Undo", not when it is found missing
   await grimer.undoButton.tap()
   await grimer.resume()
   await expectAt(grimer, last, '2 / 2', 0)
@@ -422,6 +455,101 @@ test('another tab has gone on with the session: "Resume" starts from there', asy
   await expect(thirdTab.locator('.intro-screen p')).toHaveText(NOTHING_SAVED)
 })
 
+test('two tabs on different folders: the last one that saves can be resumed, and never with the folder of the other', async ({ grimer, page, context }) => {
+  await grimer.open([...PHOTOS, 'a.jpg', 'b.jpg'])
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const camera = await root.getDirectoryHandle('Camera', { create: true })
+    for (const name of ['a.jpg', 'b.jpg']) await (await root.getFileHandle(name)).move(camera)
+  })
+  await grimer.reopen()
+  const all = await grimer.contentOnDisk()
+  const marked = [await grimer.tapDelete()]
+  const other = await driveApp(await context.newPage())
+  await other.page.addInitScript(() => {
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Camera')
+  })
+  const openOther = async () => {
+    await other.page.bringToFront()
+    await other.reopen()
+    await expectAt(other, 'b.jpg', '1 / 2', 0)
+  }
+  const third = await context.newPage()
+  const thirdText = third.locator('.intro-screen p')
+  const thirdResume = third.getByRole('button', { name: /^Resume/ })
+
+  // The first tab is closed before it knows that its folder is no longer saved: nothing, rather than a mix
+  await openOther()
+  await page.bringToFront()
+  await stopFolderCheck(page)
+  marked.push(await grimer.tapDelete())
+  await third.goto('')
+  await expect(thirdText).toHaveText(NOTHING_SAVED)
+  await expect(thirdResume).toBeHidden()
+
+  await page.bringToFront()
+  await grimer.reopen()
+  for (let i = 0; i < 2; i++) expect(await grimer.tapDelete()).toBe(marked[i])
+  await openOther()
+  await third.goto('')
+  await expect(thirdText).toHaveText(summary(0, 0))
+  await expect(thirdResume).toHaveText('Resume Camera')
+
+  // The first tab goes on: its session is back, with its folder
+  await page.bringToFront()
+  marked.push(await grimer.tapDelete())
+  await expect(async () => { // it takes a moment to find out that the folder has to be saved again
+    await third.goto('')
+    await expect(thirdText).toHaveText(summary(3, 3), { timeout: 500 })
+  }).toPass({ timeout: 5000 })
+  await grimer.resume()
+  await expectAt(grimer, '2.jpg', '4 / 5', 3)
+  await moveToTrash(grimer, all, marked)
+  expect(await other.page.evaluate(async () => {
+    const camera = await (await navigator.storage.getDirectory()).getDirectoryHandle('Camera')
+    return (await Array.fromAsync(camera.keys())).sort()
+  })).toEqual(['a.jpg', 'b.jpg'])
+})
+
+test('reading the session takes too long: the first screen comes all the same, and "Resume" as soon as it can', async ({ grimer, page, context }) => {
+  await grimer.open(PHOTOS)
+  const second = (await grimer.folderOrder())[1]
+  await grimer.tapDelete()
+  // Another tab keeps the database busy, so the reads wait
+  const otherTab = await context.newPage()
+  await otherTab.goto('')
+  const keepBusy = () => otherTab.evaluate(() => new Promise((resolve) => {
+    indexedDB.open('grimer').onsuccess = (e) => {
+      const store = e.target.result.transaction('session', 'readwrite').objectStore('session')
+      window.isBusy = true
+      const goOn = () => {
+        if (window.isBusy) store.count().onsuccess = goOn
+        resolve()
+      }
+      goOn()
+    }
+  }))
+  const letGo = () => otherTab.evaluate(() => { window.isBusy = false })
+  await page.bringToFront()
+
+  await keepBusy()
+  await page.goto('')
+  await expect(grimer.introText).toHaveText(NOTHING_SAVED)
+  await expect(grimer.openFolderButton).toBeEnabled()
+  await expect(grimer.resumeButton).toBeHidden()
+  await letGo()
+  await expect(grimer.introText).toHaveText(summary(1, 1))
+
+  // Slow when it is tapped: the session is not lost
+  await keepBusy()
+  await grimer.resumeButton.tap()
+  await expect.poll(() => grimer.dialogs, { timeout: 7000 }).toEqual(['Failed to access folder.'])
+  await expect(grimer.introText).toHaveText(summary(1, 1))
+  await letGo()
+  await grimer.resumeButton.tap()
+  await expectAt(grimer, second, '2 / 5', 1)
+})
+
 test('the disk is full: an old mark does not come back, and saving works again when there is space', async ({ grimer, page, context }) => {
   await grimer.open(PHOTOS)
   const all = await grimer.contentOnDisk()
@@ -501,23 +629,29 @@ test('data of another version, or that makes no sense, is ignored and then repla
   page.on('pageerror', (err) => errors.push(err))
 
   /** Changes what is saved. The change is given as text because it runs in the page. */
-  const changeSaved = (change, key = 'last') => page.evaluate(({ change, key }) => new Promise((resolve, reject) => {
+  const changeSaved = (change, { ofFolder = false } = {}) => page.evaluate(({ change, ofFolder }) => new Promise((resolve, reject) => {
     const request = indexedDB.open('grimer')
     request.onsuccess = () => {
       const transaction = request.result.transaction('session', 'readwrite')
       const store = transaction.objectStore('session')
-      const saved = store.get(key)
-      saved.onsuccess = () => store.put(new Function('saved', `return ${change}`)(saved.result), key)
+      const keys = store.getAllKeys()
+      keys.onsuccess = () => {
+        const key = keys.result.find((key) => Array.isArray(key) === ofFolder)
+        const saved = store.get(key)
+        saved.onsuccess = () => store.put(new Function('saved', `return ${change}`)(saved.result), key)
+      }
       transaction.oncomplete = resolve
       transaction.onabort = () => reject(transaction.error)
     }
-  }), { change, key })
+  }), { change, ofFolder })
 
   const changes = [
     '({ ...saved, version: 2 })',
     '({ ...saved, judged: [null] })',
     '({ ...saved, judged: [{ ...saved.judged[0], isMarked: "maybe" }] })',
     '({ ...saved, judged: 1 })',
+    '({ ...saved, id: "another" })',
+    '({ ...saved, id: null })',
     '({ version: 1 })',
     '"text"'
   ]
@@ -536,7 +670,7 @@ test('data of another version, or that makes no sense, is ignored and then repla
   await page.goto('')
   await expect(grimer.introText).toHaveText(summary(1, 0))
 
-  await changeSaved('"text"', 'folder')
+  await changeSaved('"text"', { ofFolder: true })
   await grimer.resumeButton.tap()
   await expect.poll(() => grimer.dialogs).toEqual(['There is nothing to resume any more.'])
   await expect(grimer.introText).toHaveText(NOTHING_SAVED)
