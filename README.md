@@ -36,7 +36,20 @@ npm run build
 npm run preview
 ```
 
+### Checks
+
+```bash
+npm run lint         # ESLint
+npm test -- --run    # unit tests (Vitest); without `-- --run` it keeps watching
+npm run e2e          # end-to-end tests (Playwright, phone-sized Chromium)
+```
+
+The end-to-end tests build the app by themselves and use a real folder in the browser's private file system, so deletions are real but never touch your files. The first time, download the browser with `npx playwright install chromium`.
+
+The same checks run on GitHub Actions for every pull request and every push to `main`.
+
 ## Tech stack
 
 - [Vue 3](https://vuejs.org/) (`<script setup>` SFCs)
 - [Vite](https://vitejs.dev/)
+- [ESLint](https://eslint.org/), [Vitest](https://vitest.dev/) and [Playwright](https://playwright.dev/) for the checks
