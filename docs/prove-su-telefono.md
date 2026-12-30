@@ -26,6 +26,15 @@ Usare una cartella con foto vere della fotocamera (12 MP o più) e almeno due vi
 | Con il Risparmio dati di Android attivo e con la rete mobile, arrivare su un video | "Delete" si attiva senza premere play. Se resta disattivato: premere play, e annotarlo nella #8 |
 | Scorrere cento foto di fila | L'app non rallenta e Chrome non ricarica la pagina per mancanza di memoria |
 
+## "Undo" e contatore (#13, #14)
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Con il pollice, toccare "Undo" subito dopo uno swipe veloce, più volte di fila | Il pulsante si raggiunge e risponde al primo colpo; ogni tocco è un passo indietro e nessuna foto viene segnata |
+| Con foto da 12 MP o più: "Undo" e subito un tocco su "Delete" | Finché la foto non si rivede "Delete" è disattivato e non succede niente; poi si attiva |
+| Guardare la riga in alto con il telefono in verticale e in orizzontale, nel browser e nell'app installata, dopo aver segnato una foto e averne messa una nel cestino | Contatore, "Undo", "Review" e "Trash" si leggono interi, non coprono la foto e non finiscono dietro alla barra di stato o alla fotocamera |
+| Segnare qualche centinaio di foto e aprire la review | Lo spazio occupato compare accanto al numero di foto; annotare nella #14 quanto ci mette |
+
 ## Cestino (#35)
 
 Usare una cartella di prova con copie di qualche foto e di un video, non la cartella della fotocamera. Con un gestore di file si controlla cosa c'è davvero nella cartella e in `_Grimer trash`.

@@ -8,7 +8,9 @@ A browser-based media cleaner that lets you swipe through the files in a local f
 2. **Swipe** — media files are shown one at a time as cards:
    - Swipe / drag **right** (or click *Delete*) to mark a file for deletion.
    - Swipe / drag **left** (or click *Keep*) to keep the file.
-3. **Review** — once all files have been swiped, or whenever you like, a grid shows every file marked for deletion. You can restore individual files before committing.
+   - *Undo* goes back to the previous file and takes away the choice you made, one step at a time up to the first file.
+   - A counter such as *12 / 340* tells where you are.
+3. **Review** — once all files have been swiped, or whenever you like, a grid shows every file marked for deletion, and how much space they take. You can restore individual files before committing.
 4. **Move to trash** — the marked files are moved to the trash. Nothing is deleted yet, and no space is freed.
 5. **Trash** — open it with *Trash (N)*, while swiping or at the end of the folder. You can restore one file or all of them, or empty the trash: only this deletes the files permanently and frees up space.
 
