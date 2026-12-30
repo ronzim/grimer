@@ -62,3 +62,15 @@ Usare una cartella di prova con copie di qualche foto e di un video, non la cart
 | Chiudere l'app, attivare la modalità aereo, riaprirla dall'icona | Si apre e funziona fino in fondo: cartella, swipe, review, cestino |
 | Dopo una nuova pubblicazione: chiudere e riaprire l'app, restando sulla schermata iniziale | Entro qualche secondo passa da sola alla versione nuova, senza svuotare la cache |
 | Aprire una cartella e segnare qualche foto prima di una nuova pubblicazione; dopo, passare a un'altra app, tornare in Grimer e continuare | La pagina non si ricarica e le foto segnate ci sono ancora; la versione nuova arriva alla riapertura |
+
+## Ordine delle foto (#15)
+
+Usare la cartella della fotocamera, se possibile con migliaia di foto: basta guardarle, senza spostare niente nel cestino.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Aprire la cartella con "Newest first" e scorrere una ventina di foto, confrontandole con la galleria | Si parte dalla foto più recente e gli scatti simili sono uno dopo l'altro |
+| Misurare quanto resta "Scanning folder..." e contare le foto della cartella | Pochi secondi anche con migliaia di foto. Annotare nella #15 tempo e numero di foto: sul computer 5000 file richiedono meno di mezzo secondo |
+| Chiudere Chrome, riaprire Grimer e la stessa cartella | Le prime foto sono le stesse, nello stesso ordine. Se cambia, o segue i nomi e non le date, annotarlo nella #15: vorrebbe dire che Chrome non legge le date vere |
+| Scegliere "Oldest first", chiudere Grimer, riaprirlo e aprire la cartella | La scelta è rimasta e si parte dalla foto più vecchia |
+| Ripristinare una foto dal cestino e riaprire la cartella | La foto è al suo posto; se è tra le più recenti, il browser l'ha copiata invece di spostarla: è un limite noto |

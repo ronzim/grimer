@@ -339,9 +339,13 @@ for (const [problem, breakFile] of [
   })
 }
 
-test('only the next photo is preloaded, each file is read once and what is no longer needed is released', async ({ grimer, page }) => {
+test('only the next photo is preloaded, each file is shown with one read and what is no longer needed is released', async ({ grimer, page }) => {
   await recordUrls(page)
-  await page.addInitScript(() => {
+  const names = Array.from({ length: 23 }, (_, i) => `${i + 1}.jpg`)
+  const order = names.toReversed() // from the newest
+  await page.goto('')
+  await grimer.addPhotos(names)
+  await page.evaluate(() => {
     window.reads = []
     const { getFile } = FileSystemFileHandle.prototype
     FileSystemFileHandle.prototype.getFile = function () {
@@ -349,8 +353,10 @@ test('only the next photo is preloaded, each file is read once and what is no lo
       return getFile.call(this)
     }
   })
-  await grimer.open(Array.from({ length: 23 }, (_, i) => `${i + 1}.jpg`))
-  const order = await grimer.folderOrder()
+  await grimer.openFolderButton.tap()
+  await expect(grimer.deleteButton).toBeEnabled()
+  const readsForDates = await page.evaluate((count) => window.reads.splice(0, count), names.length)
+  expect(readsForDates.sort()).toEqual(names.sort())
   const reads = () => page.evaluate(() => window.reads)
   await expect.poll(reads).toEqual(order.slice(0, 2))
 
