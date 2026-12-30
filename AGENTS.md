@@ -41,6 +41,7 @@ GitHub Pages (`.github/workflows/deploy.yml`): **ogni push su `main` va subito i
 - Project n.: 3
 - Status usati: Ready → In Progress → In Review → Done
 - Ordine nel Project = priorità. Ordine iniziale: etichette `priority-high`, `priority-medium`, `priority-low`, poi numero di issue.
+- **Da sessione cloud** il Project non è raggiungibile: la coda sono le etichette di priorità, poi il numero di issue, e lo stato è nelle label `agent-wip`, `needs-input`, `escalated`. Vale la skill in `.claude/skills/next-task/`; le colonne del Project non vengono aggiornate.
 
 ### Comandi di verifica
 <!-- eseguiti in ordine, tutti devono passare. Fino alla #3 esiste solo il build; typecheck dopo la #24 -->
