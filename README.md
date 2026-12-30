@@ -4,13 +4,21 @@ A browser-based media cleaner that lets you swipe through the files in a local f
 
 ## How it works
 
-1. **Open a folder** — click *Open Folder* and grant read/write access to a local directory via the browser's [File System Access API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API).
+1. **Open a folder** — click *Open Folder* and grant read/write access to a local directory via the browser's [File System Access API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API). *Photo order* decides whether the newest or the oldest files come first.
 2. **Swipe** — media files are shown one at a time as cards:
    - Swipe / drag **right** (or click *Delete*) to mark a file for deletion.
    - Swipe / drag **left** (or click *Keep*) to keep the file.
 3. **Review** — once all files have been swiped, or whenever you like, a grid shows every file marked for deletion. You can restore individual files before committing.
 4. **Move to trash** — the marked files are moved to the trash. Nothing is deleted yet, and no space is freed.
 5. **Trash** — open it with *Trash (N)*, while swiping or at the end of the folder. You can restore one file or all of them, or empty the trash: only this deletes the files permanently and frees up space.
+
+### The order of the photos
+
+Files are sorted by modification date, so similar shots come one after the other, and the order is the same every time you open the folder. The newest come first, unless you choose *Oldest first*, on the first screen or at the end of a folder. The choice is remembered.
+
+- Files with the same date are sorted by name, with `photo 2.jpg` before `photo 10.jpg`.
+- A file whose date cannot be read is shown at the end.
+- The date is the one of the file, not the one written inside the photo by the camera. It is usually the same, but copying or editing a photo can change it. This includes the photos that Grimer itself has to copy to or from the trash (see below).
 
 ### The trash
 
