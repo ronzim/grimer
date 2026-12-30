@@ -115,6 +115,7 @@ const handleConfirmDelete = async () => {
     <SwipeScreen 
       v-if="currentView === 'swiping'"
       :file="files[currentIndex]"
+      :nextFile="files[currentIndex + 1]"
       :markedCount="markedFiles.size"
       :onMarkDelete="handleMarkDelete"
       :onKeep="handleKeep"

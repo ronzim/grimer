@@ -4,11 +4,11 @@ const PHOTOS = ['1.jpg', '2.jpg', '3.jpg']
 
 /** Runs a gesture that must not choose: same photo or video, back in its place, nothing marked. */
 async function expectNoChoice(grimer, gesture) {
-  const content = await grimer.card.innerHTML()
+  const content = await grimer.media.innerHTML()
   const place = await grimer.card.boundingBox()
   await gesture()
   await expect.poll(() => grimer.card.boundingBox()).toEqual(place)
-  expect(await grimer.card.innerHTML()).toBe(content)
+  expect(await grimer.media.innerHTML()).toBe(content)
   await expect(grimer.reviewButton).toBeHidden()
 }
 
@@ -124,6 +124,7 @@ test.describe('touch', () => {
   test('a button works right after a fast swipe', async ({ grimer }) => {
     await grimer.open(PHOTOS)
     const flick = async () => {
+      await expect(grimer.deleteButton).toBeEnabled()
       const name = await grimer.photoName()
       await grimer.drag([100, 400], [300, 400])
       await grimer.page.waitForTimeout(80)
