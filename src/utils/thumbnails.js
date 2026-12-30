@@ -8,8 +8,9 @@ const videoTurn = createTurns(1)
 
 /**
  * Resolves to a small picture of a photo, or of the first frame of a video: an ImageBitmap of at most `size` pixels
- * per side, that the caller has to close. It rejects when the file cannot be shown, or when `signal` is aborted
- * before the work starts. `getDistance` tells how far the thumbnail is from the screen: the nearest come first.
+ * per side, that the caller has to close. It rejects when the file cannot be shown, or when `signal` is aborted; but
+ * the decoding of a photo cannot be stopped, so a picture may still come after that. `getDistance` tells how far the
+ * thumbnail is from the screen: the nearest come first.
  */
 export function createThumbnail(fileHandle, size, { signal, getDistance }) {
   const [inTurn, draw] = isVideo(fileHandle.name) ? [videoTurn, drawVideo] : [photoTurn, drawPhoto]

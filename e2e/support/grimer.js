@@ -40,6 +40,8 @@ class Grimer {
     this.video = this.media.locator('video')
     this.keepButton = page.getByRole('button', { name: 'Keep (Left)' })
     this.deleteButton = page.getByRole('button', { name: 'Delete (Right)' })
+    this.undoButton = page.getByRole('button', { name: 'Undo' })
+    this.counter = page.locator('.counter')
     this.reviewButton = page.getByRole('button', { name: /^Review \d+ marked$/ })
     this.allDone = page.getByRole('heading', { name: 'All Done!' })
     this.reviewAtEndButton = page.getByRole('button', { name: 'Review Deletions' })
