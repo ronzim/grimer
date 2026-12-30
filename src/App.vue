@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
+import { ref, onMounted, reactive, computed } from 'vue'
 import IntroScreen from './components/IntroScreen.vue'
 import ErrorModal from './components/ErrorModal.vue'
 import SwipeScreen from './components/SwipeScreen.vue'
@@ -8,6 +8,7 @@ import TrashScreen from './components/TrashScreen.vue'
 import { scanDirectory } from './utils/fileScanner'
 import { formatSize } from './utils/formatSize'
 import { createMover, listTrash, openTrash, readStamp, readStamps, totalSize, TRASH_FOLDER } from './utils/trash'
+import { applyUpdatesWhen } from './utils/pwa'
 
 const isSupported = ref(true)
 const currentView = ref('intro') // intro, swiping, review, trash
@@ -19,6 +20,7 @@ const trashFiles = ref([])
 let trashStamps = new Map() // of the files in the trash screen, as they were when it was opened
 const isLoading = ref(false)
 const isBusy = ref(false) // files are being moved or deleted
+const isSelecting = ref(false) // from the tap on "Open Folder" until the folder is open
 
 onMounted(() => {
   if (!('showDirectoryPicker' in window)) {
@@ -26,7 +28,10 @@ onMounted(() => {
   }
 })
 
+applyUpdatesWhen(computed(() => currentView.value === 'intro' && !isSelecting.value))
+
 const handleSelectFolder = async () => {
+  isSelecting.value = true
   try {
     const handle = await window.showDirectoryPicker({ mode: 'readwrite' })
     if (handle.name === TRASH_FOLDER) {
@@ -55,6 +60,8 @@ const handleSelectFolder = async () => {
       console.error('Error selecting folder:', err)
       alert('Failed to access folder.')
     }
+  } finally {
+    isSelecting.value = false
   }
 }
 

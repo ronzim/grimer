@@ -11,6 +11,7 @@ export default defineConfig({
   timeout: 15_000,
   use: {
     baseURL,
+    serviceWorkers: 'block', // only e2e/pwa.spec.js needs them, on a site of its own
     trace: 'off', // when needed: npm run e2e -- --trace on
     screenshot: 'only-on-failure'
   },

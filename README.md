@@ -33,6 +33,15 @@ The trash is a subfolder named `_Grimer trash` inside the folder you opened. It 
 
 The File System Access API is required. It is supported in Chromium-based browsers (Chrome, Edge, Opera) version 86 and later. Firefox and Safari do **not** support this API; the app will display an error message on unsupported browsers.
 
+## Install it
+
+Grimer can be installed like an app, and after the first visit it works without a network connection. Your files never leave the device either way.
+
+- **Android** — open Grimer in Chrome, then ⋮ → *Add to Home screen* → *Install*.
+- **Desktop** — open it in Chrome or Edge and click the install icon in the address bar.
+
+New versions are downloaded in the background. They are applied on the first screen or the next time you open the app, never while you are choosing or reviewing: the choices would be lost.
+
 ## Development
 
 ```bash
@@ -62,5 +71,5 @@ The same checks run on GitHub Actions for every pull request and every push to `
 ## Tech stack
 
 - [Vue 3](https://vuejs.org/) (`<script setup>` SFCs)
-- [Vite](https://vitejs.dev/)
+- [Vite](https://vitejs.dev/), with [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) for installation and offline use
 - [ESLint](https://eslint.org/), [Vitest](https://vitest.dev/) and [Playwright](https://playwright.dev/) for the checks
