@@ -44,7 +44,7 @@ onUnmounted(() => clearTimeout(timer))
     :onBack="onBack"
   >
     <div>
-      <p>{{ markedArray.length }} items selected<template v-if="size !== null">, {{ formatSize(size) }}</template></p>
+      <p>{{ markedArray.length }} {{ markedArray.length === 1 ? 'item' : 'items' }} selected<template v-if="size !== null">, {{ formatSize(size) }}</template></p>
       <small>You can restore them from the trash. Space is freed only when you empty it.</small>
     </div>
     <button class="delete-btn" :disabled="isBusy || !isReady" @click="onMoveToTrash">

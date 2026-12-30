@@ -112,7 +112,7 @@ test('the review tells how much space the marked photos take, also after "Restor
   await expect(summary).toHaveText(`2 items selected, ${spaces[1]}`)
 
   await grimer.restoreButton(second).tap()
-  await expect(summary).toHaveText(`1 items selected, ${spaces[2]}`)
+  await expect(summary).toHaveText(`1 item selected, ${spaces[2]}`)
   await grimer.backButton.tap()
   await expect(grimer.reviewButton).toHaveText('Review 1 marked')
   await expect(grimer.counter).toHaveText('4 / 4')
