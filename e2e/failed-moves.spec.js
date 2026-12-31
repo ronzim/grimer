@@ -271,7 +271,7 @@ test.describe('a photo is already gone only if the disk confirms it: otherwise i
     await expectNotMoved(grimer, marked)
     await grimer.backButton.tap()
     await expect(grimer.counter).toHaveText('3 / 3')
-    await expect(grimer.media).toHaveText(`Cannot show ${next}`)
+    await expect(grimer.media).toHaveText(`${next}Preview not available`)
     await expect(grimer.reviewButton).toHaveText('Review 2 marked')
     await expect(grimer.trashButton).toHaveText('Trash (1)')
 

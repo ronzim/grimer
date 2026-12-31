@@ -1,4 +1,4 @@
-import { driveApp, expect, pick, test as grimerTest } from './support/grimer'
+import { driveApp, expect, pick, test as grimerTest, TRASH_FOLDER } from './support/grimer'
 import { inProfile } from './support/profile'
 
 const test = grimerTest.extend(inProfile)
@@ -404,6 +404,32 @@ test('no photos are left in the folder: a message, and nothing more to resume', 
     await expect(grimer.resumeButton).toBeHidden()
     await page.goto('')
   }
+})
+
+test('the files that cannot be shown are counted again', async ({ grimer, page }) => {
+  await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+  await grimer.addFile('1.heic', 'x')
+  const all = await grimer.contentOnDisk()
+  const removed = await grimer.tapDelete()
+  await expect(grimer.skipped).toHaveCount(0) // it was not there when the folder was opened
+
+  await grimer.resume()
+  await expect(grimer.skipped).toHaveText('Skipped 1 file: 1 HEIC')
+  await expect(grimer.counter).toHaveText('2 / 3')
+  const kept = [await grimer.tapKeep(), await grimer.tapKeep()]
+  await moveToTrash(grimer, all, [removed])
+  await expect(grimer.skipped).toHaveText('Skipped 1 file: 1 HEIC')
+
+  // Now without photos
+  await grimer.addFile('2.dng', 'x')
+  await grimer.reopen()
+  await grimer.tapKeep()
+  for (const name of kept) await grimer.removePhoto(name)
+  await page.evaluate(async (folder) => (await navigator.storage.getDirectory()).removeEntry(folder, { recursive: true }), TRASH_FOLDER)
+  await grimer.resume()
+  await expect.poll(() => grimer.dialogs.at(-1)).toBe('There is nothing Grimer can show in this folder. Skipped 2 files: 1 DNG, 1 HEIC.')
+  await expect(grimer.introText).toHaveText(NOTHING_SAVED)
+  expect(await grimer.filesOnDisk()).toEqual(['1.heic', '2.dng'])
 })
 
 test('two taps on "Resume" resume once: the second one does not undo the choices made in the meantime', async ({ grimer, page }) => {

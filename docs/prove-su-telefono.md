@@ -114,3 +114,15 @@ Usare una cartella di prova con le copie di almeno cento foto della fotocamera (
 | Scorrere veloce e toccare subito "Restore" su una foto che è ancora "Loading..." | Sparisce solo quella; le altre miniature non si ricaricano |
 | Dalla review passare per un minuto a un'altra app pesante (fotocamera, un gioco) e tornare | Le miniature si vedono ancora, e se Chrome non ha ricaricato la pagina le foto segnate ci sono tutte |
 | Spostare tutto nel cestino, aprirlo e ripetere la prima prova | Come nella review |
+
+## Formati (#18, #19)
+
+Usare una cartella di prova con copie di: qualche foto normale, un HEIC (da un iPhone, o dalla fotocamera se salva in "alta efficienza"), un DNG, un AVIF, un `.mov` di iPhone, un `.3gp` di un vecchio telefono, un video in HEVC (H.265), una foto WebP ricevuta in chat.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Aprire la cartella e guardare sotto al contatore, con il telefono in verticale e in orizzontale | Si legge "Skipped 2 files: 1 DNG, 1 HEIC" senza sforzo, e non copre né la foto né i pulsanti. In fondo alla cartella c'è ancora, sotto "All Done!" |
+| Controllare con un gestore di file, dopo aver spostato qualche foto nel cestino | HEIC e DNG sono dove erano |
+| Arrivare sul `.mov`, sul `.3gp` e sul video HEVC | Si vedono come video. Quelli che il telefono non sa aprire mostrano nome, dimensione e "Preview not available", e "Delete" è attivo: annotare nella #18 quali |
+| Guardare l'AVIF e il WebP, e scorrere veloce una cartella con molti WebP | Si vedono, e "Delete" si attiva con la stessa prontezza delle altre foto |
+| Aprire una cartella di soli HEIC | Un messaggio dice che non c'è niente da mostrare e quanti HEIC sono stati saltati |

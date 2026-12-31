@@ -10,6 +10,7 @@ const props = defineProps({
   totalCount: Number,
   markedCount: Number,
   trashCount: Number,
+  skippedText: String, // about the files of the folder that cannot be shown; empty if there are none
   onMarkDelete: Function,
   onKeep: Function,
   onNext: Function,
@@ -148,7 +149,10 @@ const handleUndo = () => {
     @click="pressedFile = undefined"
   >
     <div class="top-bar">
-      <span v-if="file" class="counter">{{ index + 1 }} / {{ totalCount }}</span>
+      <div v-if="file" class="progress">
+        <span class="counter">{{ index + 1 }} / {{ totalCount }}</span>
+        <span v-if="skippedText" class="skipped" :title="skippedText">{{ skippedText }}</span>
+      </div>
       <div v-if="file" class="top-actions">
         <button v-if="markedCount > 0" @click="onReview">Review {{ markedCount }} marked</button>
         <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
@@ -178,10 +182,13 @@ const handleUndo = () => {
     </div>
     <div v-else class="empty-state">
       <h2>All Done!</h2>
-      <button v-if="markedCount > 0" @click="onReview">Review Deletions</button>
-      <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
-      <SortOrderSelect v-model="sortOrder" />
-      <button @click="onSelectFolder">Open Folder</button>
+      <p v-if="skippedText" class="skipped">{{ skippedText }}</p>
+      <div class="end-actions">
+        <button v-if="markedCount > 0" @click="onReview">Review Deletions</button>
+        <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
+        <SortOrderSelect v-model="sortOrder" />
+        <button @click="onSelectFolder">Open Folder</button>
+      </div>
     </div>
 
     <!-- Controls for non-touch -->
@@ -280,10 +287,32 @@ const handleUndo = () => {
   padding: 0.7em;
 }
 
-.counter {
+.progress {
   grid-area: counter;
-  justify-self: start;
+  min-width: 0; /* a long list of skipped files is cut, and "Undo" stays in its place */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.counter {
   font-variant-numeric: tabular-nums;
+}
+
+.skipped {
+  color: #aaa;
+}
+
+/* Under the counter there is room for two lines. All of it is in "All Done!" */
+.progress .skipped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  text-align: left;
+  font-size: 0.75rem;
 }
 
 .top-actions {
@@ -306,10 +335,28 @@ const handleUndo = () => {
   }
 }
 
-.empty-state {
+.empty-state,
+.end-actions {
   display: flex;
   flex-direction: column;
   gap: min(20px, 3vh); /* less on a phone held sideways, or the last button would be cut */
+}
+
+.empty-state {
+  align-items: center;
+  max-width: 90%;
+}
+
+.empty-state .skipped {
+  margin: -1rem 0 0; /* in the space under the title */
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+@media (max-height: 400px) {
+  .empty-state h2 {
+    margin-top: 0; /* room for the message */
+  }
 }
 
 .controls {

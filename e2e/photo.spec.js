@@ -262,7 +262,7 @@ test('a video without a picture shows its name', async ({ grimer, page }) => {
     await writable.close()
   })
   await grimer.reopen()
-  await expect(grimer.media).toHaveText('Cannot show sound.webm')
+  await expect(grimer.media).toHaveText(/^sound\.webm.*Preview not available$/)
   await expect(grimer.deleteButton).toBeEnabled()
 })
 
@@ -332,9 +332,9 @@ for (const [problem, breakFile] of [
     const removed = [await grimer.tapDelete()]
     await grimer.tapKeep()
 
-    await expect(grimer.media).toHaveText(`Cannot show ${broken[0]}`)
+    await expect(grimer.media).toHaveText(new RegExp(`^${broken[0]}.*Preview not available$`))
     await grimer.keepButton.tap()
-    await expect(grimer.media).toHaveText(`Cannot show ${broken[1]}`)
+    await expect(grimer.media).toHaveText(new RegExp(`^${broken[1]}.*Preview not available$`))
     await expect(grimer.deleteButton).toBeEnabled()
     await grimer.swipe(200)
     await expect(grimer.photo).toHaveAttribute('alt', order[4])

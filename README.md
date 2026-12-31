@@ -46,8 +46,12 @@ The trash is a subfolder named `_Grimer trash` inside the folder you opened. It 
 
 | Type   | Extensions                        |
 |--------|-----------------------------------|
-| Image  | `.jpg` `.jpeg` `.png` `.gif` `.webp` |
-| Video  | `.mp4` `.mov` `.webm` `.mkv`      |
+| Image  | `.jpg` `.jpeg` `.jfif` `.png` `.apng` `.gif` `.webp` `.avif` `.bmp` `.jxl` `.mpo` |
+| Video  | `.mp4` `.m4v` `.mov` `.webm` `.mkv` `.3gp` `.3gpp` `.3g2` |
+
+Whether a file can be opened also depends on the browser and on the device: `.jxl` needs a recent browser, and a video needs the right codec. When it cannot, or when the file is damaged, its name and size are shown with *Preview not available*. You can still keep it or delete it.
+
+**HEIC and HEIF photos are not supported**, because Chromium-based browsers cannot show them, and Grimer does not convert them. The same goes for `.tiff`, for raw photos such as `.dng`, and for videos such as `.avi`, `.wmv` and `.mpg`. These files are never shown, marked or moved. Grimer tells how many there are, for example *Skipped 12 files: 10 HEIC, 2 DNG*, while you swipe and at the end of the folder. Documents and hidden files are not counted.
 
 ## Browser requirements
 
