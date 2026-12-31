@@ -14,6 +14,16 @@ A browser-based media cleaner that lets you swipe through the files in a local f
 4. **Move to trash** — the marked files are moved to the trash. Nothing is deleted yet, and no space is freed.
 5. **Trash** — open it with *Trash (N)*, while swiping or at the end of the folder. You can restore one file or all of them, or empty the trash: only this deletes the files permanently and frees up space.
 
+### Picking up where you left off
+
+Every choice is saved as you make it. If the page is reloaded, or the phone closes Grimer, the first screen offers *Resume*: the browser asks for the permission to the folder again, then you are back at the same photo, with the same files marked.
+
+- A choice is kept only if the file is still the same: same name, size and modification date. Files that are new, or have changed in the meantime, are never marked and are shown with the ones left.
+- Only the last folder is remembered. *Open Folder* starts from the beginning and takes its place, even if you choose the same folder. When every file has been swiped and none is marked there is nothing left to resume.
+- What is saved is the list of the files already swiped (name, size, date and choice) and a reference to the folder. It stays in the browser, on your device, and clearing the browser data deletes it.
+- If the browser cannot save it, for example because the disk is full, everything else works as usual.
+- In an Incognito window do not use *Resume*: Chrome 153 crashes when it reads a saved folder there.
+
 ### The order of the photos
 
 Files are sorted by modification date, so similar shots come one after the other, and the order is the same every time you open the folder. The newest come first, unless you choose *Oldest first*, on the first screen or at the end of a folder. The choice is remembered.
@@ -54,7 +64,7 @@ Grimer can be installed like an app, and after the first visit it works without 
 - **Android** — open Grimer in Chrome, then ⋮ → *Add to Home screen* → *Install*.
 - **Desktop** — open it in Chrome or Edge and click the install icon in the address bar.
 
-New versions are downloaded in the background. They are applied on the first screen or the next time you open the app, never while you are choosing or reviewing: the choices would be lost.
+New versions are downloaded in the background. They are applied on the first screen or the next time you open the app, never while you are choosing or reviewing.
 
 ## Development
 

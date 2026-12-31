@@ -1,4 +1,5 @@
 import { expect } from './support/grimer'
+import { inProfile } from './support/profile'
 import { test } from './support/site'
 
 const expectVersion = (page, version) => expect(page.locator('html')).toHaveAttribute('data-version', String(version))
@@ -184,6 +185,51 @@ test('a new version found while picking a folder is applied when the first scree
 
   await page.evaluate(() => window.cancelPicker())
   await expectVersion(page, 2)
+})
+
+test.extend(inProfile)('a new version found while resuming waits: for the permission, and for what is being saved', async ({ page, site, grimer }) => {
+  await grimer.open(['1.jpg'])
+  await grimer.tapDelete()
+  await expect(grimer.reviewTitle).toBeVisible()
+  await page.goto('')
+  await waitUntilOfflineReady(page)
+  await grimer.removePhoto('1.jpg')
+  const loads = countLoads(page)
+  await page.evaluate(() => {
+    FileSystemHandle.prototype.requestPermission = () => new Promise((resolve) => { window.grantPermission = () => resolve('granted') })
+  })
+  await grimer.resumeButton.tap()
+  await page.waitForFunction(() => window.grantPermission)
+
+  const ended = updateEnded(page)
+  site.publishNewVersion()
+  await returnToApp(page)
+  await ended
+  await page.waitForTimeout(300) // a wrong reload would happen now
+  expect(loads.count).toBe(0)
+
+  // The folder is empty: the first screen is back, but the session is still to be deleted
+  const release = await page.evaluateHandle(() => {
+    let isReleased = false
+    const { clear } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.clear = function () {
+      const keepBusy = () => { if (!isReleased) this.count().onsuccess = keepBusy }
+      keepBusy()
+      this.transaction.commit = () => {} // it ends by itself when it has nothing more to do
+      return clear.call(this)
+    }
+    return () => { isReleased = true }
+  })
+  await page.evaluate(() => window.grantPermission())
+  await expect.poll(() => grimer.dialogs).toEqual(['No scanable media found in this folder!'])
+  await expect(grimer.openFolderButton).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(loads.count).toBe(0)
+
+  await release.evaluate((release) => release())
+  await expectVersion(page, 2)
+  await expect(grimer.openFolderButton).toBeVisible()
+  await expect(grimer.resumeButton).toBeHidden()
 })
 
 test('a folder opened while a new version is taking over stays open, with its choices', async ({ page, site, grimer }) => {

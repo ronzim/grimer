@@ -13,16 +13,19 @@ export const pick = (content, names) => Object.fromEntries(names.map((name) => [
  * the test's own browser context, so every test starts clean and deletions are real.
  */
 export const test = base.extend({
-  grimer: async ({ page }, use) => {
-    await page.addInitScript(() => {
-      window.showDirectoryPicker = (options) => {
-        window.pickerOptions = options
-        return navigator.storage.getDirectory()
-      }
-    })
-    await use(new Grimer(page))
-  }
+  grimer: async ({ page }, use) => use(await driveApp(page))
 })
+
+/** The same as the `grimer` fixture, on a page opened by the test. */
+export async function driveApp(page) {
+  await page.addInitScript(() => {
+    window.showDirectoryPicker = (options) => {
+      window.pickerOptions = options
+      return navigator.storage.getDirectory()
+    }
+  })
+  return new Grimer(page)
+}
 
 class Grimer {
   /** Messages of the dialogs shown so far. */
@@ -51,6 +54,8 @@ class Grimer {
     this.backButton = page.getByRole('button', { name: 'Back to Swipe' })
     this.moveToTrashButton = page.getByRole('button', { name: 'Move to trash' })
     this.sortOrder = page.getByRole('combobox', { name: 'Photo order' })
+    this.resumeButton = page.getByRole('button', { name: /^Resume/ })
+    this.introText = page.locator('.intro-screen p')
     this.openFolderButton = page.getByRole('button', { name: 'Open Folder' })
     this.trashButton = page.getByRole('button', { name: /^Trash \(\d+\)$/ })
     this.trashTitle = page.getByRole('heading', { name: 'Trash', exact: true })
@@ -78,6 +83,17 @@ class Grimer {
   async reopen() {
     await this.page.goto('')
     await this.openFolderButton.tap()
+  }
+
+  /** Starts the app again and goes back to the session left halfway. */
+  async resume() {
+    await this.page.goto('')
+    await this.resumeButton.tap()
+  }
+
+  /** Deletes a photo from the folder, as another app would do. */
+  async removePhoto(name) {
+    await this.page.evaluate(async (name) => (await navigator.storage.getDirectory()).removeEntry(name), name)
   }
 
   /**
