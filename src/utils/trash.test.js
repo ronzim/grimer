@@ -8,7 +8,7 @@ const error = (name) => Object.assign(new Error(name), { name })
 
 /**
  * A folder in memory. In its contents an object is a subfolder. As in Chromium, move() overwrites without asking, a missing
- * file is a NotFoundError, and a folder that is not empty cannot be removed.
+ * file is a NotFoundError, and a folder that is not empty can be removed only with { recursive: true }.
  */
 class FakeFolder {
   kind = 'directory'
@@ -49,9 +49,9 @@ class FakeFolder {
     return this.folders.get(name)
   }
 
-  async removeEntry(name) {
+  async removeEntry(name, { recursive = false } = {}) {
     const folder = this.folders.get(name)
-    if (folder && folder.files.size + folder.folders.size > 0) throw error('InvalidModificationError')
+    if (folder && !recursive && folder.files.size + folder.folders.size > 0) throw error('InvalidModificationError')
     if (!this.files.delete(name) && !this.folders.delete(name)) throw error('NotFoundError')
   }
 
@@ -442,6 +442,17 @@ describe('removeEmptySubfolders', () => {
     const removeEntry = vi.spyOn(FakeFolder.prototype, 'removeEntry')
     await removeEmptySubfolders(folder, [{ folder: 'Trips' }])
     expect(removeEntry).not.toHaveBeenCalled()
+  })
+
+  it('leaves a file that another app adds between the check and the removal', async () => {
+    const folder = new FakeFolder({ '_Grimer trash': { Trips: { Rome: {} } } })
+    const { removeEntry } = FakeFolder.prototype
+    vi.spyOn(FakeFolder.prototype, 'removeEntry').mockImplementationOnce(function (name, ...options) {
+      this.folders.get(name).files.set('a.jpg', new Blob(['A']))
+      return removeEntry.call(this, name, ...options)
+    })
+    await removeEmptySubfolders(folder, [{ folder: 'Trips/Rome' }])
+    expect(await folder.contents()).toEqual({ '_Grimer trash': { Trips: { Rome: { 'a.jpg': 'A' } } } })
   })
 
   it('never fails, and needs no trash', async () => {
