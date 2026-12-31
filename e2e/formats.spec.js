@@ -15,7 +15,7 @@ function box(type, content) {
 }
 
 // To be ignored. Without it the samples would be suspicious because they have too few bytes, whatever their format
-const PADDING = box('free', Buffer.from(Array.from({ length: 10_000 }, (_, i) => i % 256)))
+const PADDING = box('free', Buffer.from(Array.from({ length: 80_000 }, (_, i) => i % 256)))
 
 /** AVIF with PADDING before the picture. */
 const LONG_AVIF = (() => {
@@ -32,20 +32,28 @@ const LONG_JXL = Buffer.concat([
 
 const NO_PREVIEW = 'Preview not available'
 
-/** Bytes of a 400x600 picture with something on every line, or of a single color. */
-const encodePicture = (page, type, color) => page.evaluate(async ({ type, color }) => {
+/** Bytes of a 400x600 picture, of a single color or with so many details that it is not suspicious because of its size. */
+const encodePicture = async (page, type, color) => Buffer.from(await page.evaluate(async ({ type, color }) => {
   const canvas = new OffscreenCanvas(400, 600)
   const context = canvas.getContext('2d')
   context.fillStyle = color ?? 'red'
   context.fillRect(0, 0, 400, 600)
   if (!color) {
-    for (let y = 0; y < 600; y += 10) {
-      context.fillStyle = `hsl(${y}, 70%, 50%)`
-      for (let x = y % 40; x < 400; x += 40) context.fillRect(x, y, 20, 10)
+    for (let i = 0, random = 1; i < 200 * 300; i++) {
+      random = random * 48271 % 0x7fffffff // always the same picture
+      context.fillStyle = `hsl(${random % 360}, 70%, 50%)`
+      context.fillRect(i % 200 * 2, Math.floor(i / 200) * 2, 2, 2)
     }
   }
-  return [...new Uint8Array(await (await canvas.convertToBlob({ type, quality: 0.9 })).arrayBuffer())]
-}, { type, color })
+  return new Uint8Array(await (await canvas.convertToBlob({ type, quality: 0.9 })).arrayBuffer()).toBase64()
+}, { type, color }), 'base64')
+
+/** Adds 25 KB of EXIF to a JPEG, as a camera with many notes of its own does. */
+function addExif(jpeg) {
+  const exif = Buffer.from('\xff\xe1\0\0Exif\0\0II*\0\x08\0\0\0\0\0\0\0\0\0' + 'notes'.repeat(5000), 'latin1')
+  exif.writeUInt16BE(exif.length - 2, 2)
+  return Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)])
+}
 
 /** Moves the marked files to the trash. Returns what is then in the folder, by name. */
 async function moveMarkedToTrash(grimer) {
@@ -159,26 +167,38 @@ test('a photo that is loaded but has nothing to show has the message; one that i
   const jpeg = await encodePicture(page, 'image/jpeg')
   const png = await encodePicture(page, 'image/png')
   const webp = await encodePicture(page, 'image/webp')
-  const damagedAvif = Buffer.from(LONG_AVIF)
-  damagedAvif[damagedAvif.length - 20] ^= 0xff
   // According to its first bytes it is 6000x5000: photos this big are shown in another way
-  const huge = [...Buffer.from('RIFF\0\0\0\x01WEBP'), ...webp.slice(Buffer.from(webp).indexOf('VP8 '), -2)]
+  const huge = [...Buffer.from('RIFF\0\0\0\x01WEBP'), ...webp.slice(webp.indexOf('VP8 '), -2)]
   huge.splice(26, 4, 6000 & 0xff, 6000 >> 8, 5000 & 0xff, 5000 >> 8)
   await expectBlank(grimer, {
     'cut.webp': webp.slice(0, -2),
     'huge.webp': huge,
     'cut.avif': LONG_AVIF.subarray(0, -2),
-    'damaged.avif': damagedAvif,
     'cut.jxl': LONG_JXL.subarray(0, -2),
-    'start.jpg': jpeg.slice(0, 700),
+    'start.jpg': jpeg.slice(0, 2000), // the picture has begun, or it would not be loaded
     'start.png': png.slice(0, 100),
-    'zeros.png': [...png].fill(0, 100), // of the right size, but not written to the end
-    'erased.jpg': [...jpeg].fill(0xff, 700)
+    'start-exif.jpg': addExif(jpeg.slice(0, 2000))
   }, {
     'half.jpg': jpeg.slice(0, jpeg.length / 2),
     'half.png': png.slice(0, png.length / 2),
     'whole.webp': webp,
     'whole.avif': LONG_AVIF
+  })
+})
+
+test('a photo of the right size, but damaged or not written to the end, has the message if it has nothing to show', async ({ grimer, page }) => {
+  await page.goto('')
+  const jpeg = await encodePicture(page, 'image/jpeg')
+  const png = await encodePicture(page, 'image/png')
+  const damagedAvif = Buffer.from(LONG_AVIF)
+  damagedAvif[damagedAvif.length - 20] ^= 0xff
+  await expectBlank(grimer, {
+    'damaged.avif': damagedAvif,
+    'zeros.png': Buffer.from(png).fill(0, 100),
+    'erased.jpg': Buffer.from(jpeg).fill(0xff, 2000)
+  }, {
+    'half-zeros.png': Buffer.from(png).fill(0, png.length >> 1),
+    'whole-exif.jpg': addExif(jpeg)
   })
 })
 
@@ -214,7 +234,8 @@ test('a photo that is all black is not taken for one with nothing to show', asyn
 test('a photo with nothing to show cannot be chosen before the message is on screen', async ({ grimer, page }) => {
   await page.goto('')
   await grimer.addFile('cut.webp', (await encodePicture(page, 'image/webp')).slice(0, -2))
-  await grimer.addPhotos(['1.jpg', '2.jpg'])
+  const jpeg = await encodePicture(page, 'image/jpeg')
+  for (const name of ['1.jpg', '2.jpg']) await grimer.addFile(name, jpeg)
   const release = await holdDecoding(page)
   await grimer.openFolderButton.tap()
   for (const name of ['2.jpg', '1.jpg']) { // a normal photo does not wait

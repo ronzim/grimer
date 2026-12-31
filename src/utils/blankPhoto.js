@@ -12,8 +12,9 @@ export async function checkNotBlank(file, image, signal) {
 }
 
 async function mayBeBlank(file, { naturalWidth, naturalHeight }) {
-  // Most formats show what there is, so only the very beginning shows nothing: too few bytes for all those pixels
-  if (file.size < 2000 + naturalWidth * naturalHeight / 100) return true
+  // Most formats show what there is, so only the very beginning shows nothing: too few bytes for all those pixels.
+  // 70 KB more, because the EXIF data come first and can take 64. Whole photos this small are checked too: it is quick
+  if (file.size < 70_000 + naturalWidth * naturalHeight / 100) return true
 
   const [start, end] = await Promise.all([readBytes(file.slice(0, 12)), readBytes(file.slice(-16))])
   if (end.every((byte) => byte === end[0])) return true // as long as it should be, but not written to the end: zeros, or 0xff

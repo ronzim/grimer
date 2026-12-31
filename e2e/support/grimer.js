@@ -143,14 +143,14 @@ class Grimer {
 
   /** Adds a file with this content, a text or an array of bytes, or replaces the one with the same name. */
   async addFile(name, content) {
-    await this.page.evaluate(async ({ name, content }) => {
+    await this.page.evaluate(async ({ name, base64 }) => {
       const file = await (await navigator.storage.getDirectory()).getFileHandle(name, { create: true })
       const writable = await file.createWritable()
-      await writable.write(typeof content === 'string' ? content : new Uint8Array(content))
+      await writable.write(Uint8Array.fromBase64(base64))
       await writable.close()
       const { lastModified } = await file.getFile()
       while (Date.now() <= lastModified) await new Promise((resolve) => setTimeout(resolve)) // as in addPhotos()
-    }, { name, content: typeof content === 'string' ? content : [...content] })
+    }, { name, base64: Buffer.from(content).toString('base64') })
   }
 
   /** Replaces a photo in the trash with another one that has the same name and size. */
