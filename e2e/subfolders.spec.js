@@ -201,6 +201,20 @@ test.describe('photos with the same name in different folders: only the chosen o
     await expectFiles(grimer, afterMoving(all, SAME_NAME))
   })
 
+  test('in the trash one is gone and one cannot be restored: the message tells them apart', async ({ grimer }) => {
+    await grimer.open(SAME_NAME, { withSubfolders: true })
+    const all = await grimer.treeOnDisk()
+    const [locked, gone, ...restored] = SAME_NAME
+    await judge(grimer, NEWEST_FIRST, SAME_NAME)
+    await moveToTrash(grimer)
+    await grimer.lockFile(locked, { inTrash: true })
+    await grimer.removePhoto(inTrash(gone))
+    await grimer.restoreAllButton.tap()
+    await expect.poll(() => grimer.dialogs.at(-1)).toBe('Restored 2 files. 1 was already gone. Failed: 1')
+    expect(await grimer.trashNames()).toEqual([locked])
+    await expectFiles(grimer, { ...pick(all, restored), [inTrash(locked)]: all[locked] })
+  })
+
   test('without move(): the copies go in the right folders too', async ({ grimer, page }) => {
     await page.addInitScript(() => { delete FileSystemFileHandle.prototype.move })
     await grimer.open(SAME_NAME, { withSubfolders: true })
