@@ -7,7 +7,7 @@ async function replaceMethod(page, className, method, replacement) {
   const repair = await page.evaluateHandle(({ className, method, replacement }) => {
     const { prototype } = window[className]
     const original = prototype[method]
-    prototype[method] = new Function('original', `return ${replacement}`)(original)
+    prototype[method] = new Function(`return ${replacement}`)()
     return () => { prototype[method] = original }
   }, { className, method, replacement: String(replacement) })
   return () => repair.evaluate((repair) => repair())
