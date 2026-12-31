@@ -44,13 +44,24 @@ Usare una cartella di prova con copie di qualche foto e di un video, non la cart
 | Segnare due foto e un video, poi "Move to trash" | I tre file sono in `_Grimer trash`, si aprono e hanno la stessa dimensione di prima; nella cartella non ci sono più |
 | Guardare la data di modifica dei file nel cestino | Uguale a prima se il browser sa spostarli. Se è quella di adesso li ha copiati: va bene, ma annotarlo nella #35 |
 | Spostare nel cestino un video di qualche centinaio di MB | Finisce senza bloccare l'app; annotare quanto ci mette |
-| Lo stesso video con poco spazio libero sul telefono | Se lo spazio non basta: "Failed: 1", il video resta nella cartella e in review, nel cestino non resta niente |
+| Lo stesso video con poco spazio libero sul telefono | Se lo spazio non basta: "Failed: 1", il video resta nella cartella e in review con il segno "Not moved", nel cestino non resta niente |
 | Chiudere Chrome, riaprire Grimer e la stessa cartella | "Trash (N)" c'è ancora e le foto nel cestino non compaiono nello swipe |
 | "Restore" su una foto, poi "Restore all" | Le foto tornano nella cartella, si aprono e sono intatte |
 | Mettere nella cartella una foto con lo stesso nome di una nel cestino, poi ripristinare | Ci sono tutte e due: quella ripristinata si chiama `nome (1).jpg` |
 | "Empty trash", prima annullando e poi confermando | Annullando non cambia niente; confermando spariscono solo i file del cestino e lo spazio libero aumenta |
 | Aprire la galleria (Google Foto e quella del telefono) con delle foto nel cestino, e di nuovo dopo il ripristino | Nel cestino non si vedono, grazie a `.nomedia`; dopo il ripristino tornano, nello stesso punto di prima. Annotare cosa succede |
 | Controllare i file nascosti in `_Grimer trash` dopo più spostamenti | C'è un solo `.nomedia` |
+
+## Avanzamento e foto non spostate (#17, #42)
+
+Usare la stessa cartella di prova, con almeno cento foto. Per l'ultima riga ne serve una su una scheda SD o su una chiavetta USB.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Segnare tutte le foto, "Move to trash", poi "Restore all" e di nuovo nel cestino, infine "Empty trash" | In basso si legge "Moving 12 of 100..." (poi "Restoring", "Deleting") e il numero cresce; i pulsanti sono disattivati fino alla fine. Annotare nella #17 quanto ci mette |
+| Segnare tre foto, aprire la review, cancellarne una con un gestore di file, tornare in Grimer e "Move to trash" | "Moved 2 files to trash. 1 was already gone." e in review non resta niente. Se dice "Failed: 1", annotarlo nella #17: vorrebbe dire che Android segnala il file mancante in un altro modo |
+| Segnare tre foto dalla scheda SD, aprire la review, togliere la scheda e "Move to trash". Poi "Back to Swipe" | "Moved 0 files to trash. Failed: 3", le tre foto restano in review con il segno "Not moved" e "Trash (N)", se c'era, resta. Rimessa la scheda e riaperta la cartella, le foto ci sono tutte |
+| Con TalkBack attivo: scegliere una foto con uno swipe, poi attivare "Delete" sulla seguente | Funziona al primo colpo |
 
 ## Installazione e uso offline (#26)
 

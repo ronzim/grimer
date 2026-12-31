@@ -1,12 +1,15 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import FileGridScreen from './FileGridScreen.vue'
+import ProgressText from './ProgressText.vue'
 import { formatSize } from '../utils/formatSize'
 import { totalSize } from '../utils/trash'
 
 const props = defineProps({
   markedFiles: Set,
+  failedFiles: Set, // the marked ones that could not be moved
   isBusy: Boolean,
+  progress: Object, // of the move; its total is 0 when there is none
   onUnmark: Function,
   onMoveToTrash: Function,
   onBack: Function
@@ -39,12 +42,14 @@ onUnmounted(() => clearTimeout(timer))
     backLabel="Back to Swipe"
     emptyText="No files marked for deletion."
     :files="markedArray"
+    :failedFiles="failedFiles"
     :isBusy="isBusy"
     :onRestore="onUnmark"
     :onBack="onBack"
   >
     <div>
-      <p>{{ markedArray.length }} {{ markedArray.length === 1 ? 'item' : 'items' }} selected<template v-if="size !== null">, {{ formatSize(size) }}</template></p>
+      <p v-if="progress.total > 0"><ProgressText :progress="progress" /></p>
+      <p v-else>{{ markedArray.length }} {{ markedArray.length === 1 ? 'item' : 'items' }} selected<template v-if="size !== null">, {{ formatSize(size) }}</template></p>
       <small>You can restore them from the trash. Space is freed only when you empty it.</small>
     </div>
     <button class="delete-btn" :disabled="isBusy || !isReady" @click="onMoveToTrash">

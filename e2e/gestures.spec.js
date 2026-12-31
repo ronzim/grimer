@@ -121,6 +121,18 @@ test.describe('touch', () => {
     })
   }
 
+  for (const [direction, swipe] of [['right', 'swipeRight'], ['left', 'swipeLeft']]) {
+    test(`after a swipe to the ${direction}, the first click without a press marks the photo on screen`, async ({ grimer }) => {
+      await grimer.open(PHOTOS)
+      const swiped = await grimer[swipe]()
+      await expect(grimer.deleteButton).toBeEnabled()
+      const clicked = await grimer.photoName()
+      await grimer.deleteButton.evaluate((button) => button.click()) // like a screen reader
+      await expect(grimer.photo).not.toHaveAttribute('alt', clicked)
+      await expectOnlyDeleted(grimer, direction === 'right' ? [swiped, clicked] : [clicked])
+    })
+  }
+
   test('a button works right after a fast swipe', async ({ grimer }) => {
     await grimer.open(PHOTOS)
     const flick = async () => {

@@ -85,8 +85,10 @@ const onPointerUp = (e) => {
   const isSwipe = gesture.isHorizontal && Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)
   resetGesture()
   if (!isSwipe) return
+  const seenFile = pressedFile.value
+  pressedFile.value = undefined // this press is over: no click comes after a swipe
   if (dx < 0) handleKeep()
-  else handleDelete(pressedFile.value)
+  else handleDelete(seenFile)
 }
 
 const onPointerCancel = (e) => {

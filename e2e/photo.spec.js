@@ -160,6 +160,15 @@ test('"Delete" gets active after the photo is drawn, in its place', async ({ gri
   }
 })
 
+test('the photo is decoded together with the page: "Delete" must not turn on before it can be seen', async ({ grimer }) => {
+  await grimer.open(PHOTOS)
+  // The attribute, because the browser of the tests draws the photo together with the page whatever its value is
+  for (let i = 0; i < 2; i++) {
+    await expect(grimer.photo).toHaveAttribute('decoding', 'sync')
+    await grimer.tapKeep()
+  }
+})
+
 test('two quick taps on "Delete" with huge photos do not mark a photo that was not on screen', async ({ grimer, page }) => {
   test.slow() // creating them takes seconds
   const timeline = await recordTimeline(page)

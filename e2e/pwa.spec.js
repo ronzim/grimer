@@ -128,6 +128,32 @@ test('a new version found while choosing waits for the next start, and the choic
   await expect(grimer.openFolderButton).toBeVisible()
 })
 
+test('a new version found while in the trash waits too', async ({ page, site, grimer }) => {
+  await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+  await waitUntilOfflineReady(page)
+  const loads = countLoads(page)
+  const [trashed, marked] = [await grimer.tapDelete(), await grimer.photoName()]
+  await grimer.reviewButton.tap()
+  await grimer.moveToTrashButton.tap()
+  expect(await grimer.tapDelete()).toBe(marked)
+  await grimer.trashButton.tap()
+  expect(await grimer.trashNames()).toEqual([trashed])
+
+  const ended = updateEnded(page)
+  site.publishNewVersion()
+  await returnToApp(page)
+  await ended
+  await page.waitForTimeout(300) // a wrong reload would happen now
+  expect(loads.count).toBe(0)
+  await expect(grimer.trashTitle).toBeVisible()
+
+  await grimer.leaveTrashButton.tap()
+  await grimer.reviewButton.tap()
+  expect(await grimer.reviewNames()).toEqual([marked])
+  expect(loads.count).toBe(0)
+  await expectVersion(page, 1)
+})
+
 test('another tab that moves to the new version does not touch the choices of this one', async ({ page, site, grimer }) => {
   await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
   await waitUntilOfflineReady(page)
