@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, reactive, computed, watch } from 'vue'
+import { ref, shallowRef, onMounted, reactive, computed, nextTick, watch } from 'vue'
 import IntroScreen from './components/IntroScreen.vue'
 import ErrorModal from './components/ErrorModal.vue'
 import SwipeScreen from './components/SwipeScreen.vue'
@@ -7,21 +7,25 @@ import ReviewScreen from './components/ReviewScreen.vue'
 import TrashScreen from './components/TrashScreen.vue'
 import { scanDirectory } from './utils/fileScanner'
 import { formatSize } from './utils/formatSize'
-import { loadSortOrder, readDates, saveSortOrder, sortByDate } from './utils/photoOrder'
+import { loadSortOrder, readDetails, saveSortOrder, sortByDate } from './utils/photoOrder'
+import { applyChoices, loadSession, loadSessionToResume, pendingSaves, saveSession } from './utils/session'
 import { createMover, listTrash, openTrash, readStamp, readStamps, totalSize, TRASH_FOLDER } from './utils/trash'
 import { applyUpdatesWhen } from './utils/pwa'
 
 const isSupported = ref(true)
 const currentView = ref('intro') // intro, swiping, review, trash
 let folder = null
-const files = ref([])
+let folderOrder = null // the order of its photos
+let fileDetails = new Map() // name, size and date of its photos, as they were when it was opened
+const files = shallowRef([]) // always replaced, never changed in place
 const currentIndex = ref(0) // position in files; files.length means all swiped
 const markedFiles = reactive(new Set())
 const trashFiles = ref([])
 let trashStamps = new Map() // of the files in the trash screen, as they were when it was opened
 const isLoading = ref(false)
 const isBusy = ref(false) // files are being moved or deleted
-const isSelecting = ref(false) // from the tap on "Open Folder" until the folder is open
+const isSelecting = ref(false) // from the tap on "Open Folder" or "Resume" until the folder is open
+const savedSession = shallowRef() // undefined while it is being read, null when there is none
 const sortOrder = ref(loadSortOrder()) // for the next folder: an open one keeps its order
 
 onMounted(() => {
@@ -30,44 +34,90 @@ onMounted(() => {
   }
 })
 
-applyUpdatesWhen(computed(() => currentView.value === 'intro' && !isSelecting.value))
+applyUpdatesWhen(computed(() => currentView.value === 'intro' && !isSelecting.value && pendingSaves.value === 0))
 
 watch(sortOrder, saveSortOrder)
 
-const handleSelectFolder = async () => {
+loadSession().then((session) => { savedSession.value = session })
+setTimeout(() => { savedSession.value ??= null }, 2000) // the first screen does not wait forever: "Resume" can come later
+
+// After every change, and not when the app is closed: a phone may close it without a word
+watch([files, currentIndex, () => markedFiles.size], () => {
+  const isOver = currentIndex.value >= files.value.length && markedFiles.size === 0
+  saveSession(isOver ? null : { folder, sortOrder: folderOrder, judged: describeJudged() })
+})
+
+/** The photos judged so far, as they were when the folder was opened: if one changes, its choice is no longer good. */
+const describeJudged = () => files.value.slice(0, currentIndex.value)
+  .filter((file) => fileDetails.has(file)) // the others could not be recognized
+  .map((file) => ({ ...fileDetails.get(file), isMarked: markedFiles.has(file) }))
+
+/** Wraps what opens a folder: one at a time, and if it fails nothing changes. */
+const opening = (open) => async () => {
+  if (isSelecting.value) return
   isSelecting.value = true
   try {
-    const handle = await window.showDirectoryPicker({ mode: 'readwrite' })
-    if (handle.name === TRASH_FOLDER) {
-      alert('This is the trash of Grimer. Open the folder that contains it.')
-      return
-    }
-    isLoading.value = true
-    const scanned = await scanDirectory(handle)
-    const dates = await readDates(scanned)
-    const trashed = await listTrash(handle)
-    isLoading.value = false
-    
-    if (scanned.length === 0 && trashed.length === 0) {
-      alert('No scanable media found in this folder!')
-      return
-    }
-    
-    folder = handle
-    files.value = sortByDate(scanned, dates, sortOrder.value)
-    trashFiles.value = trashed
-    markedFiles.clear()
-    currentIndex.value = 0
-    currentView.value = 'swiping'
+    await open()
   } catch (err) {
-    isLoading.value = false
     if (err.name !== 'AbortError') {
       console.error('Error selecting folder:', err)
-      alert('Failed to access folder.')
+      alert(err.name === 'NotFoundError' ? 'This folder is no longer there. You can open another one.' : 'Failed to access folder.')
     }
   } finally {
+    isLoading.value = false
     isSelecting.value = false
   }
+}
+
+const handleSelectFolder = opening(async () => {
+  const handle = await window.showDirectoryPicker({ mode: 'readwrite' })
+  if (handle.name === TRASH_FOLDER) {
+    alert('This is the trash of Grimer. Open the folder that contains it.')
+    return
+  }
+  await openFolder(handle, sortOrder.value, [])
+})
+
+const handleResume = opening(async () => {
+  // Again, because another tab may have changed it. It is quick: the permission needs a tap that has just happened
+  const session = savedSession.value = await loadSessionToResume()
+  if (!session) {
+    alert('There is nothing to resume any more.')
+    return
+  }
+  if (await session.folder.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+    alert('To resume, Grimer needs the permission to edit the files in this folder.')
+    return
+  }
+  const isOpen = await openFolder(session.folder, session.sortOrder, session.judged)
+  if (!isOpen) { // no photos are left
+    savedSession.value = null
+    saveSession(null)
+  }
+})
+
+/** Shows the folder, starting after the photos already judged. Returns false, and changes nothing, if there is nothing to show. */
+const openFolder = async (handle, order, judged) => {
+  isLoading.value = true
+  const scanned = await scanDirectory(handle)
+  const details = await readDetails(scanned)
+  const trashed = await listTrash(handle)
+  if (scanned.length === 0 && trashed.length === 0) {
+    alert('No scanable media found in this folder!')
+    return false
+  }
+
+  const { files: ordered, judgedCount, marked } = applyChoices(judged, sortByDate(scanned, details, order), details)
+  folder = handle
+  folderOrder = order
+  fileDetails = details
+  files.value = ordered
+  trashFiles.value = trashed
+  markedFiles.clear()
+  marked.forEach((file) => markedFiles.add(file))
+  currentIndex.value = judgedCount
+  currentView.value = marked.length > 0 && judgedCount === ordered.length ? 'review' : 'swiping'
+  return true
 }
 
 const handleMarkDelete = (fileHandle) => {
@@ -184,6 +234,7 @@ const handleMoveToTrash = exclusive(async () => {
   files.value = files.value.filter(f => !gone.has(f))
   currentIndex.value -= goneBefore
   gone.forEach(f => markedFiles.delete(f))
+  await nextTick() // so it is saved before the message, which may stay open for long
 
   alert(`Moved ${moved.size} files to trash.${failCount > 0 ? ` Failed: ${failCount}` : ''}`)
 
@@ -230,8 +281,10 @@ const handleEmptyTrash = exclusive(async () => {
   <div class="app-container">
     <!-- Intro -->
     <IntroScreen 
-      v-if="isSupported && currentView === 'intro' && !isLoading" 
+      v-if="isSupported && currentView === 'intro' && !isLoading && savedSession !== undefined" 
       v-model:sortOrder="sortOrder"
+      :session="savedSession"
+      :onResume="handleResume"
       :onSelectFolder="handleSelectFolder" 
     />
     <div v-if="isLoading" class="loading">Scanning folder...</div>

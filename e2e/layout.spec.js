@@ -76,6 +76,26 @@ for (const [width, height] of [[320, 640], [390, 800], [800, 360], [1280, 800]])
       await page.setViewportSize({ width: 640, height: 300 }) // a small phone held sideways, with the address bar
       await expectApart(page, atEnd)
     })
+
+    test('the first screen fits, also with a session to resume', async ({ grimer, page }) => {
+      await page.goto('')
+      const elements = [page.getByRole('heading'), grimer.introText, grimer.sortOrder, grimer.openFolderButton]
+      await expectApart(page, elements)
+
+      await grimer.open(['1.jpg', '2.jpg'])
+      await grimer.tapDelete()
+      await page.goto('')
+      await grimer.introText.evaluate((el) => { el.textContent = el.textContent.replace(/\d+/g, '9999') })
+      for (const folderName of ['Camera', 'Holidays in the mountains, summer 2026 (copy)']) {
+        await grimer.resumeButton.evaluate((el, name) => { el.textContent = `Resume ${name}` }, folderName)
+        for (const size of [{ width, height }, { width: 640, height: 300 }]) {
+          await page.setViewportSize(size)
+          await expectApart(page, [...elements, grimer.resumeButton])
+          const isWhole = await grimer.resumeButton.evaluate((el) => el.scrollWidth <= el.clientWidth)
+          expect(isWhole).toBe(folderName === 'Camera')
+        }
+      }
+    })
   })
 }
 
@@ -93,7 +113,7 @@ test('on a phone held sideways the first and the last screen fit', async ({ grim
   }
 
   await page.goto('')
-  for (const item of [page.getByRole('heading'), grimer.sortOrder, grimer.openFolderButton]) {
+  for (const item of [page.getByRole('heading'), grimer.introText, grimer.resumeButton, grimer.sortOrder, grimer.openFolderButton]) {
     await expect(item).toBeInViewport({ ratio: 1 })
   }
 })

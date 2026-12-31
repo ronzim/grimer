@@ -27,7 +27,7 @@ export default defineConfig({
   plugins: [
     vue(),
     VitePWA({
-      injectRegister: false, // src/utils/pwa.js does it: the plugin's code can reload the page while choices are in memory
+      injectRegister: false, // src/utils/pwa.js does it: the plugin's code can reload the page while the user is choosing
       manifest: {
         id: base,
         name: 'Grimer',

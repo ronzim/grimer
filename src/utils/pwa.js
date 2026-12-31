@@ -3,7 +3,8 @@ import { ref, watch } from 'vue'
 /**
  * Makes the app work offline and keeps it up to date.
  * A new version is downloaded in the background and is there from the next start. The page that is already open
- * reloads to use it only while `isSafe` (a ref) is true: the choices are only in memory, and a reload loses them.
+ * reloads to use it only while `isSafe` (a ref) is true: a reload in the middle would send the user back to the first
+ * screen, and lose what is not saved yet.
  */
 export function applyUpdatesWhen(isSafe) {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
