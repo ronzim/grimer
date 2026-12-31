@@ -1,5 +1,5 @@
-import { scanFolder, TRASH_FOLDER } from './fileScanner'
-import { placeFile } from './placedFile'
+import { listSome, scanFolder, TRASH_FOLDER } from './fileScanner'
+import { joinPath, placeFile } from './placedFile'
 
 /*
  * There is one trash, in the folder opened by the user, and it has the same subfolders: "Trips/a.jpg" goes in
@@ -19,11 +19,14 @@ export async function openTrash(folder) {
   return trash
 }
 
+/** Some subfolders of the trash cannot be read, so nobody knows all that is in it. The message is the list of them. */
+export class UnreadableTrashError extends Error {}
+
 /** Photos and videos in the trash of the folder, all of them. It rejects when it cannot tell, for example if the folder is gone too. */
 export async function listTrash(folder) {
   try {
     const { files, unreadable } = await scanFolder(await folder.getDirectoryHandle(TRASH_FOLDER), { withSubfolders: true })
-    if (unreadable.length > 0) throw new Error(`Cannot read these folders of the trash: ${unreadable.join(', ')}`)
+    if (unreadable.length > 0) throw new UnreadableTrashError(listSome(unreadable.map((path) => joinPath(TRASH_FOLDER, path))))
     return files
   } catch (err) {
     if (err.name !== 'NotFoundError') throw err

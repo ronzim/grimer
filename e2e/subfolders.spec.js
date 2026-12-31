@@ -472,6 +472,27 @@ test.describe('a subfolder that cannot be read', () => {
     await expectFiles(grimer, afterMoving(all, ['1.jpg', 'Trips/3.jpg']))
   })
 
+  test('in the trash: the folder is not opened, and the message says which one it is', async ({ grimer, page }) => {
+    await grimer.open(['1.jpg', 'Trips/Rome/2.jpg'], { withSubfolders: true })
+    await judge(grimer, ['Trips/Rome/2.jpg', '1.jpg'], ['Trips/Rome/2.jpg'])
+    await grimer.moveToTrashButton.tap()
+    await expect(grimer.trashButton).toBeVisible()
+    const all = await grimer.treeOnDisk()
+    for (const withSubfolders of [true, false]) { // the trash is always read to the end
+      await page.goto('')
+      await grimer.includeSubfolders.setChecked(withSubfolders)
+      const repair = await makeUnreadable(page, 'Rome')
+      grimer.dialogs.length = 0
+      await grimer.openFolderButton.tap()
+      await expect.poll(() => grimer.dialogs).toEqual([`Failed to access folder, because part of its trash cannot be read: ${inTrash('Trips/Rome')}`])
+      await expect(grimer.openFolderButton).toBeVisible()
+      expect(await grimer.treeOnDisk()).toEqual(all)
+      await repair()
+      await grimer.openFolderButton.tap()
+      await expect(grimer.trashButton).toHaveText('Trash (1)')
+    }
+  })
+
   test('in the trash: nothing is deleted, not even from the others', async ({ grimer, page }) => {
     await grimer.open(['1.jpg', 'Trips/2.jpg'], { withSubfolders: true })
     const all = await grimer.treeOnDisk()

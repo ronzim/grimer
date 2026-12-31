@@ -10,7 +10,7 @@ import { formatSize } from './utils/formatSize'
 import { loadSortOrder, readDetails, saveSortOrder, sortByDate } from './utils/photoOrder'
 import { loadPreference, savePreference } from './utils/preferences'
 import { applyChoices, loadSession, loadSessionToResume, pendingSaves, saveSession } from './utils/session'
-import { createTreeMover, GoneError, listTrash, openTrash, readStamps, readUntouched, removeEmptySubfolders, stampOf, totalSize } from './utils/trash'
+import { createTreeMover, GoneError, listTrash, openTrash, readStamps, readUntouched, removeEmptySubfolders, stampOf, totalSize, UnreadableTrashError } from './utils/trash'
 import { applyUpdatesWhen } from './utils/pwa'
 
 const isSupported = ref(true)
@@ -59,6 +59,12 @@ const describeJudged = () => files.value.slice(0, currentIndex.value)
   .filter((file) => fileDetails.has(file)) // the others could not be recognized
   .map((file) => ({ ...fileDetails.get(file), isMarked: markedFiles.has(file) }))
 
+const describeOpenError = (err) => {
+  if (err.name === 'NotFoundError') return 'This folder is no longer there. You can open another one.'
+  if (err instanceof UnreadableTrashError) return `Failed to access folder, because part of its trash cannot be read: ${err.message}`
+  return 'Failed to access folder.'
+}
+
 /** Wraps what opens a folder: one at a time, and if it fails nothing changes. */
 const opening = (open) => async () => {
   if (isSelecting.value) return
@@ -68,7 +74,7 @@ const opening = (open) => async () => {
   } catch (err) {
     if (err.name !== 'AbortError') {
       console.error('Error selecting folder:', err)
-      alert(err.name === 'NotFoundError' ? 'This folder is no longer there. You can open another one.' : 'Failed to access folder.')
+      alert(describeOpenError(err))
     }
   } finally {
     isLoading.value = false

@@ -48,6 +48,7 @@ The trash is a subfolder named `_Grimer trash` inside the folder you opened. It 
 - It has the same subfolders as the folder: `Trips/photo.jpg` goes in `_Grimer trash/Trips/photo.jpg`, so it can be restored in `Trips`. If `Trips` is no longer there, it is created again.
 - *Trash* always shows all the files in it, also without *Include subfolders*. Each folder you open has its own trash: the one of a subfolder is there when you open that subfolder.
 - The subfolders of the trash are removed when they are empty. Yours never are.
+- If one of them cannot be read the folder is not opened, and a message says which one.
 - Files are never overwritten: if the name is already in use, the file becomes `photo (1).jpg`, both in the trash and when it is restored.
 - Where the browser cannot move files, Grimer copies them, compares the copy with the original and only then removes the original. The content is the same, but the modification date changes, and there must be enough free space for the copy.
 - If a file cannot be moved it stays where it is, and in the review with the sign *Not moved*: *Move to trash* tries again. A file that another app has already removed is not an error, and the final message says so.

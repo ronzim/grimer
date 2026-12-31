@@ -84,9 +84,11 @@ export const describeSkipped = ({ files, skipped, unreadable, hasOtherFolders })
 /** For example "Skipped 1 folder that cannot be read: Trips/Rome". Empty if there are none. */
 function describeFolders(paths) {
   if (paths.length === 0) return ''
-  const names = `${paths.slice(0, 3).join(', ')}${paths.length > 3 ? '...' : ''}`
-  return `Skipped ${paths.length} ${paths.length === 1 ? 'folder' : 'folders'} that cannot be read: ${names}`
+  return `Skipped ${paths.length} ${paths.length === 1 ? 'folder' : 'folders'} that cannot be read: ${listSome(paths)}`
 }
+
+/** The first paths, for a message. */
+export const listSome = (paths) => `${paths.slice(0, 3).join(', ')}${paths.length > 3 ? '...' : ''}`
 
 /** For example "Skipped 12 files: 10 HEIC, 2 DNG", from the most common type. Empty if there are none. */
 function describeFiles(skipped) {
