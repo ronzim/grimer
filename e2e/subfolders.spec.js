@@ -191,9 +191,6 @@ test.describe('photos with the same name in different folders: only the chosen o
     await expect(grimer.reviewItems).toHaveCount(1)
     expect(grimer.dialogs).toEqual(['Moved 3 files to trash. Failed: 1'])
     expect(await grimer.reviewNames()).toEqual([locked])
-    const failed = await grimer.reviewItems.getByText('Not moved').boundingBox()
-    const folder = await grimer.reviewItems.locator('.folder-sign').boundingBox()
-    expect(folder.y).toBeGreaterThanOrEqual(failed.y + failed.height) // one under the other
     await expectFiles(grimer, afterMoving(all, SAME_NAME.filter((path) => path !== locked)))
     await free()
     await grimer.moveToTrashButton.tap()
@@ -290,7 +287,115 @@ test('the subfolder of the photo is shown while swiping, and a swipe can start o
   await expect(grimer.photo).toHaveAttribute('alt', '1.jpg')
   await expect(grimer.folderSign).toBeHidden()
   await grimer.reviewButton.tap()
-  await expect(grimer.reviewItems.locator('.folder-sign')).toHaveText(long)
+  await expect(grimer.gridPaths).toHaveText(long)
+})
+
+test.describe('on a small phone the names of the folders can really be read', () => {
+  test.use({ viewport: { width: 360, height: 740 } })
+
+  const NAME = 'VID-20261224-WA0001.mp4' // the browser cannot show any of them, so only the folders tell them apart
+  const LONG_NAME = 'x'.repeat(120)
+  const FOLDERS = [
+    'Trips',
+    'WhatsApp/Media/WhatsApp Video', 'WhatsApp Business/Media/WhatsApp Video',
+    'صور العائلة/رحلة روما/الأول', 'صور العائلة/رحلة روما/الثاني',
+    'صور العائلة والأصدقاء في الصيف/رحلة روما مع الجميع/الأول', 'صور العائلة والأصدقاء في الصيف/رحلة روما مع الجميع/الثاني',
+    'صور/2026', '2026/صور', // each name goes in its own direction, but their order is always the same
+    'A long name for a folder/And another one inside it/Rome', 'A long name for a folder/And another one inside it/صور',
+    `${'A long name for a folder/'.repeat(6)}${LONG_NAME}`
+  ]
+
+  const openAll = async (grimer) => {
+    await grimer.page.goto('')
+    await grimer.addFile(NAME, 'in no subfolder')
+    for (const folder of FOLDERS) await grimer.addFile(`${folder}/${NAME}`, folder)
+    await grimer.includeSubfolders.check()
+    await grimer.openFolderButton.tap()
+  }
+
+  test('in the review and in the trash to the end, so two files are never alike', async ({ grimer }) => {
+    await openAll(grimer)
+    const all = [...FOLDERS, ''].sort()
+    for (let i = 0; i < all.length; i++) {
+      await expect(grimer.counter).toHaveText(`${i + 1} / ${all.length}`)
+      await expect(grimer.deleteButton).toBeEnabled()
+      await grimer.deleteButton.tap()
+    }
+
+    /** Checks that nothing is covered on any tile, and returns the folders as they are read. */
+    const readFolders = async () => {
+      const folders = []
+      for (const tile of await grimer.reviewItems.all()) {
+        await tile.evaluate((tile) => tile.scrollIntoView()) // or it would stay "Loading..."
+        expect(await grimer.readableText(tile.getByText('Cannot show'))).toBe(`Cannot show ${NAME}`)
+        expect(await grimer.readableText(tile.getByRole('button'))).toBe('Restore')
+        for (const sign of await tile.getByText('Not moved').all()) expect(await grimer.readableText(sign)).toBe('Not moved')
+        const [folder] = await tile.locator('.folder-path').all()
+        folders.push(folder ? await grimer.readableText(folder) : '')
+      }
+      return folders.sort()
+    }
+
+    expect(await readFolders()).toEqual(all)
+    for (const [first, second] of [['صور', '2026'], ['2026', 'صور']]) {
+      const path = grimer.gridPaths.and(grimer.page.getByText(`${first}/${second}`, { exact: true }))
+      const [{ x: left }, { x: right }] = await Promise.all([first, second].map((name) => path.getByText(name, { exact: true }).boundingBox()))
+      expect(left).toBeLessThan(right)
+    }
+    const unlock = []
+    for (const folder of FOLDERS) unlock.push(await grimer.lockFile(`${folder}/${NAME}`))
+    await grimer.moveToTrashButton.tap()
+    await expect(grimer.reviewItems.getByText('Not moved')).toHaveCount(FOLDERS.length)
+    expect(await readFolders()).toEqual(FOLDERS.toSorted())
+    for (const unlockIt of unlock) await unlockIt()
+    await grimer.moveToTrashButton.tap()
+    await grimer.trashButton.tap()
+    await expect(grimer.trashItems).toHaveCount(all.length)
+    expect(await readFolders()).toEqual(all)
+  })
+
+  test('while swiping at least the last one, unless it is too long by itself', async ({ grimer }) => {
+    await openAll(grimer)
+    for (const folder of FOLDERS.toReversed()) {
+      await expect(grimer.folderSign).toHaveText(folder)
+      const last = folder.split('/').at(-1)
+      const expected = folder.length < 30 ? [folder] : last === LONG_NAME ? ['…'] : [folder, `…/${last}`]
+      expect(expected).toContain(await grimer.readableText(grimer.folderSign))
+      const sign = await grimer.folderSign.boundingBox()
+      const card = await grimer.card.boundingBox()
+      expect(sign.x).toBeGreaterThan(card.x)
+      expect(sign.x + sign.width).toBeLessThan(card.x + card.width)
+      expect(sign.height).toBeLessThan(30) // one line, not to cover the photo
+      await grimer.keepButton.tap()
+    }
+  })
+
+  test('the photos stay square and aligned, and the ones in no subfolder have nothing more', async ({ grimer }) => {
+    const photos = ['1.jpg', `${FOLDERS[2]}/2.jpg`, '3.jpg', '4.jpg', 'Trips/5.jpg']
+    await grimer.open(photos, { withSubfolders: true })
+    await judge(grimer, photos.toReversed(), photos)
+    await expect(grimer.reviewTitle).toBeVisible()
+    await expect(grimer.reviewItems.getByText('Loading...')).toHaveCount(0)
+    const boxes = await grimer.reviewItems.evaluateAll((tiles) => tiles.map((tile) => {
+      const { top, bottom } = tile.getBoundingClientRect()
+      const photo = tile.querySelector('.media-card').getBoundingClientRect()
+      const folder = tile.querySelector('.folder-path')?.getBoundingClientRect()
+      return { text: tile.innerText.trim(), top, bottom, photo, folder }
+    }))
+    for (const [i, { text, top, bottom, photo, folder }] of boxes.entries()) {
+      expect(photo.width).toBeCloseTo(165, 0)
+      expect(photo.height).toBeCloseTo(165, 0)
+      expect(photo.top).toBeCloseTo(top, 0)
+      if (i % 2 === 1) expect(top).toBeCloseTo(boxes[i - 1].top, 0)
+      if (i >= 2) expect(top).toBeCloseTo(boxes[i - 2].bottom + 10, 0)
+      if (!folder) expect(text).toBe('Restore')
+      else {
+        expect(folder.top).toBeGreaterThanOrEqual(photo.bottom)
+        expect(folder.bottom).toBeLessThanOrEqual(bottom)
+      }
+    }
+    expect(boxes.filter(({ folder }) => folder)).toHaveLength(2)
+  })
 })
 
 test('the messages when there are photos only in the subfolders, and they are not included', async ({ grimer, page }) => {
@@ -396,7 +501,7 @@ test.describe('in the trash', () => {
     await expect(grimer.counter).toHaveText('1 / 1')
     await grimer.trashButton.tap()
     expect((await grimer.trashNames()).sort()).toEqual(marked)
-    await expect(grimer.trashItems.locator('.folder-sign')).toHaveCount(2)
+    await expect(grimer.gridPaths).toHaveCount(2)
     await grimer.restoreAllButton.tap()
     await expect(grimer.trashItems).toHaveCount(0)
     await expectFiles(grimer, all)

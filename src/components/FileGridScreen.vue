@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import FolderSign from './FolderSign.vue'
+import FolderPath from './FolderPath.vue'
 import ThumbnailCard from './ThumbnailCard.vue'
 
 defineProps({
@@ -41,10 +41,12 @@ const keyOf = (file) => {
         :key="keyOf(file)" 
         class="grid-item"
       >
-        <ThumbnailCard :fileHandle="file" :scroller="grid" />
-        <span v-if="failedFiles?.has(file)" class="failed-sign">Not moved</span>
-        <FolderSign v-if="file.folder" :folder="file.folder" class="folder" />
-        <button class="restore-btn" :disabled="isBusy" @click="onRestore(file)">Restore</button>
+        <div class="tile">
+          <ThumbnailCard :fileHandle="file" :scroller="grid" />
+          <span v-if="failedFiles?.has(file)" class="failed-sign">Not moved</span>
+          <button class="restore-btn" :disabled="isBusy" @click="onRestore(file)">Restore</button>
+        </div>
+        <FolderPath v-if="file.folder" :folder="file.folder" class="folder" />
       </div>
     </div>
 
@@ -79,7 +81,7 @@ header {
   padding: 10px;
 }
 
-.grid-item {
+.tile {
   position: relative;
   aspect-ratio: 1;
   border-radius: var(--radius-md);
@@ -98,8 +100,14 @@ header {
   font-weight: bold;
 }
 
-.failed-sign + .folder {
-  top: 36px;
+.folder {
+  display: block; /* never cut: it may be all that tells two files apart */
+  padding: 4px;
+  color: #ccc;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .restore-btn {

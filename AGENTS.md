@@ -32,7 +32,8 @@ Deviazioni di oggi:
 - `src/components/FileGridScreen.vue` — griglia comune a review e cestino
 - `src/components/MediaCard.vue` — foto o video a schermo intero, solo per lo swipe
 - `src/components/ThumbnailCard.vue` — miniatura di foto e video, per review e cestino
-- `src/components/FolderSign.vue` — nome della sottocartella sopra la foto
+- `src/components/FolderSign.vue` — nome della sottocartella sopra la foto nello swipe, accorciato se è lungo
+- `src/components/FolderPath.vue` — percorso di una sottocartella; in review e nel cestino è sotto la foto e non va mai tagliato
 - `src/components/ProgressText.vue` — avanzamento delle operazioni sui file
 - `src/utils/placedFile.js` — un file con il suo percorso: è ciò che l'app usa al posto degli handle
 - `src/utils/fileScanner.js` — lettura della cartella e delle sottocartelle, estensioni supportate

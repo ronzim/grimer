@@ -135,6 +135,7 @@ Usare una cartella di prova con qualche foto e due sottocartelle, una con un'alt
 | --- | --- |
 | Aprire la cartella con "Include subfolders" spento, poi acceso | Spento: solo le foto direttamente nella cartella. Acceso: tutte, e in alto a sinistra sulla foto si legge la sottocartella, per esempio "Viaggi/Roma" |
 | Guardare la casella con il telefono in verticale e in orizzontale, all'inizio, con "Resume" e in "All Done!"; accenderla e riaprire Grimer | Si legge e si tocca bene, niente esce dallo schermo; resta accesa |
+| Mettere la stessa foto in due sottocartelle dal percorso lungo che finiscono con lo stesso nome (per esempio `WhatsApp/Media/WhatsApp Video` e `WhatsApp Business/Media/WhatsApp Video`), segnarle e guardarle nello swipe, in review e nel cestino | Nello swipe il percorso può essere accorciato, ma l'ultima cartella si legge intera. In review e nel cestino il percorso è sotto la foto e si legge tutto, andando a capo |
 | Fare uno swipe partendo dal nome della sottocartella; in un video usare i comandi | Lo swipe sceglie; il nome non copre i comandi del video |
 | Con le due foto con lo stesso nome: segnarne una, "Move to trash" | In `_Grimer trash` c'è solo quella, nella sottocartella giusta; l'altra è al suo posto |
 | Cancellare `Viaggi` con il gestore di file, poi "Restore all" | `Viaggi` è di nuovo lì con le sue foto; le sottocartelle del cestino sono sparite |

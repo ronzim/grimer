@@ -75,6 +75,7 @@ class Grimer {
     this.trashButton = page.getByRole('button', { name: /^Trash \(\d+\)$/ })
     this.trashTitle = page.getByRole('heading', { name: 'Trash', exact: true })
     this.trashItems = page.locator('.grid-item')
+    this.gridPaths = page.locator('.grid-item .folder-path') // of the subfolders
     this.leaveTrashButton = page.getByRole('button', { name: '← Back', exact: true })
     this.restoreAllButton = page.getByRole('button', { name: 'Restore all' })
     this.emptyTrashButton = page.getByRole('button', { name: 'Empty trash' })
@@ -340,18 +341,50 @@ class Grimer {
     const items = this.page.locator('.grid-item')
     await expect(items.getByRole('img')).toHaveCount(await items.count())
     return items.evaluateAll((items) => items.map((item) => {
-      const folder = item.querySelector('.folder-sign')?.textContent
+      const folder = item.querySelector('.folder-path')?.textContent
       return [folder, item.querySelector('[role=img]').ariaLabel].filter(Boolean).join('/')
     }))
   }
 
   restoreButton(path) {
     const [name, ...folders] = path.split('/').reverse()
-    const sign = this.page.locator('.folder-sign')
+    const folderPath = this.page.locator('.folder-path')
+    const exactly = new RegExp(`^${folders.reverse().join('/').replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`)
     return this.reviewItems
       .filter({ has: this.page.getByRole('img', { name, exact: true }) })
-      .filter(folders.length > 0 ? { has: sign.getByText(folders.reverse().join('/'), { exact: true }) } : { hasNot: sign })
+      .filter(folders.length > 0 ? { has: folderPath.filter({ hasText: exactly }) } : { hasNot: folderPath })
       .getByRole('button', { name: 'Restore' })
+  }
+
+  /**
+   * The text of an element as it can really be read on screen, after scrolling to it: without what is outside of its box or
+   * covered by something else, and with "…" in the place of a text that is cut with an ellipsis.
+   */
+  readableText(locator) {
+    return locator.evaluate((element) => {
+      element.scrollIntoView({ block: 'nearest' })
+      const isCut = (node) => {
+        for (let box = node.parentElement; element.contains(box); box = box.parentElement) {
+          if (getComputedStyle(box).textOverflow === 'ellipsis' && box.scrollWidth > box.clientWidth) return true
+        }
+        return false
+      }
+      const range = document.createRange()
+      const isReadable = (node, i) => {
+        range.setStart(node, i)
+        range.setEnd(node, i + 1)
+        const { x, y, width, height } = [...range.getClientRects()].at(-1) ?? range.getBoundingClientRect()
+        return [0.25, 0.75].every((part) => document.elementFromPoint(x + width / 2, y + height * part) === node.parentElement)
+      }
+      const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      let readable = ''
+      while (texts.nextNode()) {
+        const { currentNode: node } = texts
+        if (isCut(node)) readable = `${readable.replace(/…$/, '')}…`
+        else readable += node.data.split('').filter((_, i) => isReadable(node, i)).join('')
+      }
+      return readable
+    })
   }
 
   // Each of these acts on the photo on screen, waits until it is gone and returns its path.

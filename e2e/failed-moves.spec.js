@@ -188,7 +188,7 @@ test('the sign can be read also on a photo that cannot be shown and on a video',
         range.selectNodeContents(element)
         return range.getBoundingClientRect()
       }
-      const sign = [...item.children].find((element) => element.textContent === 'Not moved')
+      const sign = [...item.querySelectorAll('*')].find((element) => element.textContent === 'Not moved')
       const box = sign.getBoundingClientRect()
       const tile = item.getBoundingClientRect()
       const isInside = box.left >= tile.left && box.top >= tile.top && box.right <= tile.right && box.bottom <= tile.bottom

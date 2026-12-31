@@ -16,7 +16,7 @@ A browser-based media cleaner that lets you swipe through the files in a local f
 
 ### Subfolders
 
-Without *Include subfolders* only the files directly in the folder you open are shown. With it Grimer also looks in the subfolders, at every level, and the name of the subfolder is on each file: while swiping, in the review and in the trash. The choice is for the next folder you open, on the first screen or at the end of a folder, and it is remembered.
+Without *Include subfolders* only the files directly in the folder you open are shown. With it Grimer also looks in the subfolders, at every level, and shows where each file comes from, also in the review and in the trash. Only while swiping a long path is shortened. The choice is for the next folder you open, on the first screen or at the end of a folder, and it is remembered.
 
 - Two files with the same name in different folders are two files: a choice is only about the one you see.
 - Hidden folders (`.thumbnails`, for example) and the trash of a subfolder are never shown nor touched.

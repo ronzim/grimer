@@ -14,7 +14,8 @@ export const inProfile = {
     await use(async () => {
       await context?.close()
       context = await playwright.chromium.launchPersistentContext(profile, {
-        baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, serviceWorkers
+        baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, serviceWorkers,
+        env: { ...process.env, LC_ALL: 'C.UTF-8' } // or, where no language is set, Chromium refuses names like "Città"
       })
       return context
     })
