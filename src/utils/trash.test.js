@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMover, freeName, listTrash, nameKey, openTrash, readStamps, sameContent, totalSize } from './trash'
+import { createMover, freeName, GoneError, listTrash, nameKey, openTrash, readStamps, sameContent, totalSize } from './trash'
 
 const error = (name) => Object.assign(new Error(name), { name })
 
@@ -10,7 +10,10 @@ class FakeFolder {
     this.folders = new Map()
   }
 
-  async *keys() { yield* [...this.files.keys(), ...this.folders.keys()] }
+  async *keys() {
+    if (this.isGone) throw error('NotFoundError')
+    yield* [...this.files.keys(), ...this.folders.keys()]
+  }
 
   async *values() {
     for (const name of this.files.keys()) yield new FakeHandle(this, name)
@@ -25,8 +28,8 @@ class FakeFolder {
   }
 
   async getDirectoryHandle(name, { create = false } = {}) {
-    if (!this.folders.has(name)) {
-      if (!create) throw error('NotFoundError')
+    if (this.isGone || !this.folders.has(name)) {
+      if (this.isGone || !create) throw error('NotFoundError')
       this.folders.set(name, new FakeFolder())
     }
     return this.folders.get(name)
@@ -151,6 +154,13 @@ describe('createMover', () => {
         await expectMoved(await (await createMover(to))(await handleOf(from, 'a.jpg')))
       })
 
+      it('tells when the file was already gone, and leaves nothing behind', async () => {
+        const gone = await handleOf(from, 'a.jpg')
+        from.files.delete('a.jpg')
+        await expect((await createMover(to))(gone)).rejects.toThrow(GoneError)
+        expect(await to.contents()).toEqual({ 'z.jpg': 'Z' })
+      })
+
       it('never overwrites', async () => {
         to = new FakeFolder({ 'A.JPG': 'old' })
         const move = await createMover(to)
@@ -185,9 +195,17 @@ describe('createMover', () => {
     await expectMoved(await (await createMover(to))(handle))
   })
 
-  it('fails when the file is nowhere after move()', async () => {
-    handle.move = async () => { from.files.delete('a.jpg') }
-    await expect((await createMover(to))(handle)).rejects.toThrow('a.jpg not found')
+  it.each([
+    ['works', () => {}],
+    ['fails', () => { throw error('AbortError') }]
+  ])('does not take the file for already gone when it is nowhere after a move() that %s', async (_, end) => {
+    handle.move = async () => {
+      from.files.delete('a.jpg')
+      end()
+    }
+    const failure = await (await createMover(to))(handle).catch((err) => err)
+    expect(failure.message).toBe('a.jpg not found after moving it')
+    expect(failure).not.toBeInstanceOf(GoneError)
   })
 
   describe('when the copy goes wrong', () => {
@@ -264,13 +282,15 @@ describe('createMover', () => {
       await expectMoved(await (await createMover(to))(handle))
     })
 
-    it('the original disappears while it is copied: the copy is kept, but it is a failure', async () => {
+    it.each(['AbortError', 'NotFoundError'])('the original disappears while it is copied (%s): the copy is kept, but it is a failure', async (name) => {
       vi.spyOn(FakeHandle.prototype, 'createWritable').mockImplementation(async function () {
         from.files.delete('a.jpg')
         this.folder.files.set(this.name, new Blob(['par']))
-        throw error('AbortError')
+        throw error(name)
       })
-      await expect((await createMover(to))(handle)).rejects.toThrow('AbortError')
+      const failure = await (await createMover(to))(handle).catch((err) => err)
+      expect(failure).toMatchObject({ name })
+      expect(failure).not.toBeInstanceOf(GoneError)
       expect(await to.contents()).toEqual({ 'z.jpg': 'Z', 'a.jpg': 'par' })
     })
 
@@ -309,6 +329,13 @@ describe('trash folder', () => {
   it('does not hide the error when it cannot be read', async () => {
     const folder = { getDirectoryHandle: () => Promise.reject(error('NotAllowedError')) }
     await expect(listTrash(folder)).rejects.toThrow('NotAllowedError')
+  })
+
+  it('is not empty when the whole folder is gone: nobody can tell', async () => {
+    const folder = new FakeFolder({ 'a.jpg': 'A' })
+    await openTrash(folder)
+    folder.isGone = true
+    await expect(listTrash(folder)).rejects.toThrow('NotFoundError')
   })
 
   it('tells a file from another one with the same name', async () => {

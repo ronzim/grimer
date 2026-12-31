@@ -73,11 +73,16 @@ test('a tap right after the last choice does not confirm the review, one a littl
   // On some screens the two buttons overlap, so a double tap on the first one ends here
   const { x, y, width, height } = await grimer.moveToTrashButton.boundingBox()
   const tapMoveToTrash = () => page.touchscreen.tap(x + width / 2, y + height / 2)
-  await tapMoveToTrash()
-  await expect(grimer.moveToTrashButton).toBeDisabled()
+  for (const time of [0, 300, 299]) { // up to a millisecond before it is ready
+    await page.clock.runFor(time)
+    await expect(grimer.moveToTrashButton).toBeDisabled()
+    await tapMoveToTrash()
+  }
+  await page.waitForTimeout(300) // the time to move them by mistake
+  await expect(grimer.reviewItems).toHaveCount(2)
   expect(await grimer.contentOnDisk()).toEqual(all)
 
-  await page.clock.runFor(600)
+  await page.clock.runFor(1)
   await tapMoveToTrash()
   await expect(grimer.trashButton).toHaveText('Trash (2)')
   expect(grimer.dialogs).toEqual(['Moved 2 files to trash.'])

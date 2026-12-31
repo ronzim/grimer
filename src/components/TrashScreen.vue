@@ -1,9 +1,11 @@
 <script setup>
 import FileGridScreen from './FileGridScreen.vue'
+import ProgressText from './ProgressText.vue'
 
 defineProps({
   files: Array,
   isBusy: Boolean,
+  progress: Object, // of the restore, or of the deletion; its total is 0 when there is none
   onRestore: Function,
   onEmpty: Function,
   onBack: Function
@@ -21,7 +23,8 @@ defineProps({
     :onBack="onBack"
   >
     <div>
-      <p>{{ files.length }} items in the trash</p>
+      <p v-if="progress.total > 0"><ProgressText :progress="progress" /></p>
+      <p v-else>{{ files.length }} items in the trash</p>
       <small>Space is freed only when you empty the trash.</small>
     </div>
     <div class="actions">

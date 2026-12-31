@@ -38,7 +38,7 @@ The trash is a subfolder named `_Grimer trash` inside the folder you opened. It 
 
 - Files are never overwritten: if the name is already in use, the file becomes `photo (1).jpg`, both in the trash and when it is restored.
 - Where the browser cannot move files, Grimer copies them, compares the copy with the original and only then removes the original. The content is the same, but the modification date changes, and there must be enough free space for the copy.
-- If a file cannot be moved it stays where it is, and in the review.
+- If a file cannot be moved it stays where it is, and in the review with the sign *Not moved*: *Move to trash* tries again. A file that another app has already removed is not an error, and the final message says so.
 - If you close Grimer while it is copying a file, an empty file or a second copy may be left behind, in the trash or, during a restore, in your folder. The photo is not lost: it is still where it was, and you can delete the empty file. If you do not, the photo is restored as `photo (1).jpg`, because the empty file has taken its name.
 - A `.nomedia` file in the trash asks the Android gallery not to show its photos.
 

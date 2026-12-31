@@ -569,7 +569,7 @@ test('reading the session takes too long: the first screen comes all the same, a
   // Slow when it is tapped: the session is not lost
   await keepBusy()
   await grimer.resumeButton.tap()
-  await expect.poll(() => grimer.dialogs, { timeout: 7000 }).toEqual(['Failed to access folder.'])
+  await expect.poll(() => grimer.dialogs, { timeout: 7000 }).toEqual(['The saved session could not be read. Try again.'])
   await expect(grimer.introText).toHaveText(summary(1, 1))
   await letGo()
   await grimer.resumeButton.tap()

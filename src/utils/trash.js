@@ -15,13 +15,14 @@ export async function openTrash(folder) {
   return trash
 }
 
-/** Photos and videos in the trash of the folder. */
+/** Photos and videos in the trash of the folder. It rejects when it cannot tell, for example if the folder is gone too. */
 export async function listTrash(folder) {
   try {
     return await scanDirectory(await folder.getDirectoryHandle(TRASH_FOLDER))
   } catch (err) {
-    if (err.name === 'NotFoundError') return [] // no trash yet
-    throw err
+    if (err.name !== 'NotFoundError') throw err
+    await folder.keys().next() // rejects if the folder cannot be read: an SD card may have been taken out
+    return [] // no trash yet
   }
 }
 
@@ -41,14 +42,29 @@ export async function readStamps(files) {
   return new Map(await Promise.all(files.map(async (handle) => [handle.name, await readStamp(handle).catch(() => null)])))
 }
 
-export const readStamp = async (handle) => stampOf(await handle.getFile())
+const readStamp = async (handle) => stampOf(await handle.getFile())
 
-const stampOf = (file) => `${file.size} ${file.lastModified}`
+export const stampOf = (file) => `${file.size} ${file.lastModified}`
+
+/**
+ * The file had disappeared before anything was done to it. Only a look at its folder can confirm it: when the folder
+ * itself is gone, or cannot be reached, every file looks like this.
+ */
+export class GoneError extends Error {}
+
+/** Reads a file that nothing has been done to yet: when it is not there it rejects with a GoneError. */
+export async function readUntouched(handle) {
+  try {
+    return await handle.getFile()
+  } catch (err) {
+    throw err.name === 'NotFoundError' ? new GoneError(`${handle.name} is no longer there`, { cause: err }) : err
+  }
+}
 
 /**
  * Returns a function that moves one file into the folder, and resolves to its new handle.
  * It never overwrites: when the name is in use the file becomes "photo (1).jpg".
- * It rejects when the file cannot be moved; the original is then left where it was.
+ * It rejects when the file cannot be moved; the original is then left where it was. With a GoneError it was not there.
  */
 export async function createMover(folder) {
   const taken = new Set()
@@ -104,21 +120,24 @@ export async function sameContent(a, b) {
 /** Resolves to null when move() cannot be used and the original is still in its place. */
 async function moveDirectly(handle, folder, newName) {
   if (!handle.move) return null
+  let wasGone = false
   try {
     // Overwrites without asking, and there is no exclusive move: newName must have just been checked
     await handle.move(folder, newName)
   } catch (err) {
     console.warn('move() failed, trying with a copy:', handle.name, err)
     if (!(await isMissing(handle))) return null
+    wasGone = err.name === 'NotFoundError' // with another error it may have been lost by move() itself
   }
   const moved = await findFile(folder, newName)
+  if (!moved && wasGone) throw new GoneError(`${handle.name} is no longer there`)
   if (!moved) throw new Error(`${newName} not found after moving it`)
   return moved
 }
 
 /** Removes the original only when its copy is on the disk and has the same content. */
 async function moveByCopy(handle, folder, newName) {
-  const original = await handle.getFile()
+  const original = await readUntouched(handle)
   // If the app is closed before the end this file stays, usually empty, in the trash or in the user's folder
   const copy = await folder.getFileHandle(newName, { create: true })
   // Not empty: another app has created it since the name was checked. It is not ours to write or remove

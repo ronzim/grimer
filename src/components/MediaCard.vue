@@ -146,6 +146,8 @@ watch([state, () => props.isActive], async (_new, _old, onCleanup) => {
         @loadedmetadata="onMediaEvent($event, $event.target.videoWidth ? 'loaded' : 'failed')"
         @error="onMediaEvent($event, 'failed')"
       ></video>
+      <!-- decoding="sync": the photo comes together with the rest of the page. Otherwise the browser may draw the page
+           first and the photo later, and "Delete", that waits for the drawing, would turn on with nothing to see -->
       <img 
         v-else 
         ref="image"

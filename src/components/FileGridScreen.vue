@@ -7,6 +7,7 @@ defineProps({
   backLabel: String,
   emptyText: String,
   files: Array,
+  failedFiles: Set, // the ones to point out, if any
   isBusy: Boolean,
   onRestore: Function,
   onBack: Function
@@ -40,6 +41,7 @@ const keyOf = (fileHandle) => {
         class="grid-item"
       >
         <ThumbnailCard :fileHandle="fileHandle" :scroller="grid" />
+        <span v-if="failedFiles?.has(fileHandle)" class="failed-sign">Not moved</span>
         <button class="restore-btn" :disabled="isBusy" @click="onRestore(fileHandle)">Restore</button>
       </div>
     </div>
@@ -80,6 +82,18 @@ header {
   aspect-ratio: 1;
   border-radius: var(--radius-md);
   overflow: hidden;
+}
+
+.failed-sign {
+  position: absolute; /* on the left: on the right there is the sign of the videos */
+  top: 8px;
+  left: 8px;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-md);
+  background: var(--color-danger); /* solid, because under it there can be a photo or the name of the file */
+  color: white;
+  font-size: 0.8rem;
+  font-weight: bold;
 }
 
 .restore-btn {
