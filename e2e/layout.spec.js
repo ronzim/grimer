@@ -77,6 +77,45 @@ for (const [width, height] of [[320, 640], [390, 800], [800, 360], [1280, 800]])
       await expectApart(page, atEnd)
     })
 
+    test('the message about the skipped files is whole, and covers and moves nothing', async ({ grimer, page }) => {
+      await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+      await grimer.tapDelete()
+      await grimer.reviewButton.tap()
+      await grimer.moveToTrashButton.tap()
+      await grimer.addFile('1.heic', 'x')
+      const controls = [grimer.undoButton, grimer.keepButton, grimer.deleteButton]
+      const places = () => Promise.all(controls.map((control) => control.boundingBox()))
+      const isWhole = () => grimer.skipped.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)
+      const withoutMessage = await places()
+
+      await grimer.reopen()
+      await expect(grimer.skipped).toHaveText('Skipped 1 file: 1 HEIC')
+      await grimer.tapDelete()
+      const elements = [...controls, grimer.counter, grimer.reviewButton, grimer.trashButton, page.locator('.card-area'), grimer.skipped]
+      for (const element of elements.slice(3, 6)) {
+        await element.evaluate((el) => { el.textContent = el.textContent.replace(/\d+/g, '9999') })
+      }
+      for (const [text, fits] of [
+        ['Skipped 12 files: 10 HEIC, 2 DNG', true],
+        ['Skipped 12345 files: 12000 HEIC, 200 DNG, 100 AVI, 20 TIFF, 10 MPEG, 5 CR2, 5 HEIF, 5 WMV', false]
+      ]) {
+        await grimer.skipped.evaluate((el, text) => { el.textContent = text }, text)
+        await expectApart(page, elements)
+        expect(await places()).toEqual(withoutMessage)
+        if (fits) expect(await isWhole()).toBe(true)
+      }
+
+      await grimer.keepButton.tap()
+      await grimer.backButton.tap()
+      const atEnd = [grimer.undoButton, grimer.allDone, grimer.skipped, grimer.reviewAtEndButton, grimer.trashButton, grimer.sortOrder, grimer.openFolderButton]
+      for (const size of [{ width, height }, { width: 640, height: 300 }]) {
+        await page.setViewportSize(size)
+        await grimer.skipped.evaluate((el) => { el.textContent = 'Skipped 12345 files: 12000 HEIC, 200 DNG, 100 AVI, 20 TIFF, 10 MPEG, 5 CR2, 5 HEIF, 5 WMV' })
+        await expectApart(page, atEnd)
+        expect(await isWhole()).toBe(true)
+      }
+    })
+
     test('the first screen fits, also with a session to resume', async ({ grimer, page }) => {
       await page.goto('')
       const elements = [page.getByRole('heading'), grimer.introText, grimer.sortOrder, grimer.openFolderButton]

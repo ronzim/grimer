@@ -68,7 +68,7 @@ watch([isNear, () => props.fileHandle], async ([isNear, fileHandle], _, onCleanu
     <div v-if="state === 'loading'" class="loading">Loading...</div>
     <div v-if="state === 'failed'" class="error">Cannot show {{ fileHandle.name }}</div>
     <canvas v-show="state !== 'failed'" ref="canvas" width="0" height="0" role="img" :aria-label="fileHandle.name"></canvas>
-    <svg v-if="state === 'loaded' && isVideo(fileHandle.name)" class="video-sign" viewBox="0 0 24 24" aria-hidden="true">
+    <svg v-if="state === 'loaded' && isVideo(fileHandle)" class="video-sign" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="12" />
       <path d="M9 6.5v11l9-5.5z" />
     </svg>

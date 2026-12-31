@@ -5,7 +5,7 @@ import ErrorModal from './components/ErrorModal.vue'
 import SwipeScreen from './components/SwipeScreen.vue'
 import ReviewScreen from './components/ReviewScreen.vue'
 import TrashScreen from './components/TrashScreen.vue'
-import { scanDirectory } from './utils/fileScanner'
+import { describeSkipped, scanDirectory, scanFolder } from './utils/fileScanner'
 import { formatSize } from './utils/formatSize'
 import { loadSortOrder, readDetails, saveSortOrder, sortByDate } from './utils/photoOrder'
 import { applyChoices, loadSession, loadSessionToResume, pendingSaves, saveSession } from './utils/session'
@@ -18,6 +18,7 @@ let folder = null
 let folderOrder = null // the order of its photos
 let fileDetails = new Map() // name, size and date of its photos, as they were when it was opened
 const files = shallowRef([]) // always replaced, never changed in place
+const skippedText = ref('') // about its files that cannot be shown
 const currentIndex = ref(0) // position in files; files.length means all swiped
 const markedFiles = reactive(new Set())
 const trashFiles = ref([])
@@ -99,11 +100,13 @@ const handleResume = opening(async () => {
 /** Shows the folder, starting after the photos already judged. Returns false, and changes nothing, if there is nothing to show. */
 const openFolder = async (handle, order, judged) => {
   isLoading.value = true
-  const scanned = await scanDirectory(handle)
+  const { files: scanned, skipped } = await scanFolder(handle)
   const details = await readDetails(scanned)
   const trashed = await listTrash(handle)
   if (scanned.length === 0 && trashed.length === 0) {
-    alert('No scanable media found in this folder!')
+    alert(skipped.size > 0
+      ? `There is nothing Grimer can show in this folder. ${describeSkipped(skipped)}.`
+      : 'No scanable media found in this folder!')
     return false
   }
 
@@ -113,6 +116,7 @@ const openFolder = async (handle, order, judged) => {
   fileDetails = details
   files.value = ordered
   trashFiles.value = trashed
+  skippedText.value = describeSkipped(skipped)
   markedFiles.clear()
   marked.forEach((file) => markedFiles.add(file))
   currentIndex.value = judgedCount
@@ -302,6 +306,7 @@ const handleEmptyTrash = exclusive(async () => {
       :totalCount="files.length"
       :markedCount="markedFiles.size"
       :trashCount="trashFiles.length"
+      :skippedText="skippedText"
       :onMarkDelete="handleMarkDelete"
       :onKeep="handleKeep"
       :onNext="handleNext"
