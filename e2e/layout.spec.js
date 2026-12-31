@@ -69,7 +69,7 @@ for (const [width, height] of [[320, 640], [390, 800], [800, 360], [1280, 800]])
       await grimer.keepButton.tap()
       await grimer.backButton.tap()
       await expect(grimer.allDone).toBeVisible()
-      const atEnd = [grimer.undoButton, grimer.allDone, grimer.reviewAtEndButton, grimer.trashButton, grimer.sortOrder, grimer.openFolderButton]
+      const atEnd = [grimer.undoButton, grimer.allDone, grimer.reviewAtEndButton, grimer.trashButton, grimer.sortOrder, grimer.includeSubfolders, grimer.openFolderButton]
       const [undoAtEnd] = await expectApart(page, atEnd)
       expect(undoAtEnd).toEqual(undoPlace)
 
@@ -107,7 +107,7 @@ for (const [width, height] of [[320, 640], [390, 800], [800, 360], [1280, 800]])
 
       await grimer.keepButton.tap()
       await grimer.backButton.tap()
-      const atEnd = [grimer.undoButton, grimer.allDone, grimer.skipped, grimer.reviewAtEndButton, grimer.trashButton, grimer.sortOrder, grimer.openFolderButton]
+      const atEnd = [grimer.undoButton, grimer.allDone, grimer.skipped, grimer.reviewAtEndButton, grimer.trashButton, grimer.sortOrder, grimer.includeSubfolders, grimer.openFolderButton]
       for (const size of [{ width, height }, { width: 640, height: 300 }]) {
         await page.setViewportSize(size)
         await grimer.skipped.evaluate((el) => { el.textContent = 'Skipped 12345 files: 12000 HEIC, 200 DNG, 100 AVI, 20 TIFF, 10 MPEG, 5 CR2, 5 HEIF, 5 WMV' })
@@ -118,7 +118,7 @@ for (const [width, height] of [[320, 640], [390, 800], [800, 360], [1280, 800]])
 
     test('the first screen fits, also with a session to resume', async ({ grimer, page }) => {
       await page.goto('')
-      const elements = [page.getByRole('heading'), grimer.introText, grimer.sortOrder, grimer.openFolderButton]
+      const elements = [page.getByRole('heading'), grimer.introText, grimer.sortOrder, grimer.includeSubfolders, grimer.openFolderButton]
       await expectApart(page, elements)
 
       await grimer.open(['1.jpg', '2.jpg'])
@@ -147,12 +147,12 @@ test('on a phone held sideways the first and the last screen fit', async ({ grim
   await grimer.tapKeep()
   await grimer.backButton.tap()
   await page.setViewportSize({ width: 800, height: 300 })
-  for (const item of [grimer.allDone, grimer.reviewAtEndButton, grimer.trashButton, grimer.sortOrder, grimer.openFolderButton]) {
+  for (const item of [grimer.allDone, grimer.reviewAtEndButton, grimer.trashButton, grimer.sortOrder, grimer.includeSubfolders, grimer.openFolderButton]) {
     await expect(item).toBeInViewport({ ratio: 1 })
   }
 
   await page.goto('')
-  for (const item of [page.getByRole('heading'), grimer.introText, grimer.resumeButton, grimer.sortOrder, grimer.openFolderButton]) {
+  for (const item of [page.getByRole('heading'), grimer.introText, grimer.resumeButton, grimer.sortOrder, grimer.includeSubfolders, grimer.openFolderButton]) {
     await expect(item).toBeInViewport({ ratio: 1 })
   }
 })

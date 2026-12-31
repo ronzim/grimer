@@ -1,13 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMover, freeName, GoneError, listTrash, nameKey, openTrash, readStamps, sameContent, totalSize } from './trash'
+import { placeFile } from './placedFile'
+import {
+  createMover, createTreeMover, freeName, GoneError, listTrash, nameKey, openTrash, readStamps, removeEmptySubfolders, sameContent, totalSize
+} from './trash'
 
 const error = (name) => Object.assign(new Error(name), { name })
 
-/** A folder in memory. As in Chromium, move() overwrites without asking and a missing file is a NotFoundError. */
+/**
+ * A folder in memory. In its contents an object is a subfolder. As in Chromium, move() overwrites without asking, a missing
+ * file is a NotFoundError, and a folder that is not empty cannot be removed.
+ */
 class FakeFolder {
-  constructor(contents = {}) {
-    this.files = new Map(Object.entries(contents).map(([name, text]) => [name, new Blob([text])]))
-    this.folders = new Map()
+  kind = 'directory'
+
+  constructor(contents = {}, name = '') {
+    this.name = name
+    const entries = Object.entries(contents)
+    const isFile = ([, content]) => typeof content === 'string'
+    this.files = new Map(entries.filter(isFile).map(([name, text]) => [name, new Blob([text])]))
+    this.folders = new Map(entries.filter((entry) => !isFile(entry)).map(([name, inside]) => [name, new FakeFolder(inside, name)]))
   }
 
   async *keys() {
@@ -17,9 +28,11 @@ class FakeFolder {
 
   async *values() {
     for (const name of this.files.keys()) yield new FakeHandle(this, name)
+    yield* this.folders.values()
   }
 
   async getFileHandle(name, { create = false } = {}) {
+    if (this.folders.has(name)) throw error('TypeMismatchError')
     if (!this.files.has(name)) {
       if (!create) throw error('NotFoundError')
       this.files.set(name, new Blob([]))
@@ -28,19 +41,25 @@ class FakeFolder {
   }
 
   async getDirectoryHandle(name, { create = false } = {}) {
+    if (this.files.has(name)) throw error('TypeMismatchError')
     if (this.isGone || !this.folders.has(name)) {
       if (this.isGone || !create) throw error('NotFoundError')
-      this.folders.set(name, new FakeFolder())
+      this.folders.set(name, new FakeFolder({}, name))
     }
     return this.folders.get(name)
   }
 
   async removeEntry(name) {
-    if (!this.files.delete(name)) throw error('NotFoundError')
+    const folder = this.folders.get(name)
+    if (folder && folder.files.size + folder.folders.size > 0) throw error('InvalidModificationError')
+    if (!this.files.delete(name) && !this.folders.delete(name)) throw error('NotFoundError')
   }
 
   async contents() {
-    return Object.fromEntries(await Promise.all([...this.files].map(async ([name, blob]) => [name, await blob.text()])))
+    return Object.fromEntries(await Promise.all([
+      ...[...this.files].map(async ([name, blob]) => [name, await blob.text()]),
+      ...[...this.folders].map(async ([name, folder]) => [name, await folder.contents()])
+    ]))
   }
 }
 
@@ -306,6 +325,130 @@ describe('createMover', () => {
   })
 })
 
+describe('createTreeMover', () => {
+  /** The files at these paths, as when the folder is listed. */
+  const filesAt = (root, ...paths) => Promise.all(paths.map(async (path) => {
+    const names = path.split('/')
+    const name = names.pop()
+    let parent = root
+    for (const folder of names) parent = await parent.getDirectoryHandle(folder)
+    return placeFile(await parent.getFileHandle(name), parent, names.join('/'))
+  }))
+
+  it('moves each file in the subfolder with the same path, created if it is not there', async () => {
+    const from = new FakeFolder({ 'a.jpg': '1', Trips: { 'a.jpg': '2', Rome: { 'a.jpg': '3' } }, Home: { 'a.jpg': '4', 'b.jpg': '5' } })
+    const to = new FakeFolder({ Home: { 'a.jpg': 'old' } })
+    const move = createTreeMover(to)
+    const moved = []
+    for (const file of await filesAt(from, 'a.jpg', 'Trips/Rome/a.jpg', 'Home/a.jpg', 'Trips/a.jpg')) moved.push(await move(file))
+    expect(moved.map((file) => file.path)).toEqual(['a.jpg', 'Trips/Rome/a.jpg', 'Home/a (1).jpg', 'Trips/a.jpg'])
+    expect(await to.contents()).toEqual({ 'a.jpg': '1', Trips: { 'a.jpg': '2', Rome: { 'a.jpg': '3' } }, Home: { 'a.jpg': 'old', 'a (1).jpg': '4' } })
+    expect(await from.contents()).toEqual({ Trips: { Rome: {} }, Home: { 'b.jpg': '5' } })
+    for (const { parent, name, handle } of moved) expect(await parent.getFileHandle(name)).toEqual(handle)
+  })
+
+  it('leaves the file in its place when there is a file with the name of its folder', async () => {
+    const from = new FakeFolder({ 'album.jpg': { 'a.jpg': 'A', Rome: { 'b.jpg': 'B' } } })
+    const to = new FakeFolder({ 'album.jpg': 'a photo' })
+    const move = createTreeMover(to)
+    for (const file of await filesAt(from, 'album.jpg/a.jpg', 'album.jpg/Rome/b.jpg')) await expect(move(file)).rejects.toThrow('TypeMismatchError')
+    expect(await from.contents()).toEqual({ 'album.jpg': { 'a.jpg': 'A', Rome: { 'b.jpg': 'B' } } })
+    expect(await to.contents()).toEqual({ 'album.jpg': 'a photo' })
+  })
+
+  it('leaves the file in its place when the disk gives another name to the new folder', async () => {
+    const from = new FakeFolder({ trips: { 'a.jpg': 'A' } })
+    const to = new FakeFolder({ Trips: { 'a.jpg': 'old' } })
+    const { getDirectoryHandle } = to
+    to.getDirectoryHandle = function (name, options) { // what Android does
+      return getDirectoryHandle.call(this, options?.create ? `${name} (1)` : name, options)
+    }
+    const [file] = await filesAt(from, 'trips/a.jpg')
+    await expect(createTreeMover(to)(file)).rejects.toThrow('The folder trips cannot be created')
+    expect(await from.contents()).toEqual({ trips: { 'a.jpg': 'A' } })
+    expect(await to.contents()).toEqual({ Trips: { 'a.jpg': 'old' }, 'trips (1)': {} })
+  })
+
+  it('uses the folder that is there when the disk takes the two names for the same one', async () => {
+    const from = new FakeFolder({ trips: { 'a.jpg': 'A' } })
+    const to = new FakeFolder({ Trips: { 'a.jpg': 'old' } })
+    const { getDirectoryHandle } = to
+    to.getDirectoryHandle = function (name, options) {
+      return getDirectoryHandle.call(this, name === 'trips' ? 'Trips' : name, options)
+    }
+    const [file] = await filesAt(from, 'trips/a.jpg')
+    await createTreeMover(to)(file)
+    expect(await to.contents()).toEqual({ Trips: { 'a.jpg': 'old', 'a (1).jpg': 'A' } })
+  })
+
+  it('does not create the folder of a file that is no longer there', async () => {
+    const from = new FakeFolder({ Trips: { 'a.jpg': 'A', 'b.jpg': 'B' } })
+    const to = new FakeFolder()
+    const move = createTreeMover(to)
+    const [gone, file] = await filesAt(from, 'Trips/a.jpg', 'Trips/b.jpg')
+    from.folders.get('Trips').files.delete('a.jpg')
+    await expect(move(gone)).rejects.toThrow(GoneError)
+    expect(await to.contents()).toEqual({})
+    await move(file)
+    expect(await to.contents()).toEqual({ Trips: { 'b.jpg': 'B' } })
+  })
+
+  it('tries again to open a folder after an error', async () => {
+    const from = new FakeFolder({ Trips: { 'a.jpg': 'A', 'b.jpg': 'B' } })
+    const to = new FakeFolder()
+    const { getDirectoryHandle } = to
+    to.getDirectoryHandle = () => {
+      to.getDirectoryHandle = getDirectoryHandle
+      return Promise.reject(error('NotReadableError'))
+    }
+    const move = createTreeMover(to)
+    const [first, second] = await filesAt(from, 'Trips/a.jpg', 'Trips/b.jpg')
+    await expect(move(first)).rejects.toThrow('NotReadableError')
+    await move(second)
+    expect(await from.contents()).toEqual({ Trips: { 'a.jpg': 'A' } })
+    expect(await to.contents()).toEqual({ Trips: { 'b.jpg': 'B' } })
+  })
+})
+
+describe('removeEmptySubfolders', () => {
+  const remove = async (trash, ...folders) => {
+    const folder = new FakeFolder({ Trips: {}, '_Grimer trash': trash })
+    await removeEmptySubfolders(folder, folders.map((folder) => ({ folder })))
+    const { Trips, '_Grimer trash': left } = await folder.contents()
+    expect(Trips).toEqual({}) // the user's one, empty too
+    return left
+  }
+
+  it('removes the folders where the files were, and the ones that contain them', async () => {
+    expect(await remove({ '.nomedia': '', Trips: { Rome: {} } }, 'Trips/Rome')).toEqual({ '.nomedia': '' })
+    expect(await remove({ Trips: { Rome: {} } }, 'Trips', 'Trips/Rome')).toEqual({})
+    expect(await remove({ Trips: { Rome: {} } }, 'Trips/Rome', 'Trips', 'Gone', '')).toEqual({})
+  })
+
+  it.each([
+    ['a photo', { Trips: { Rome: { 'a.jpg': 'A' } } }],
+    ['another file', { Trips: { Rome: { '.hidden': '' } } }],
+    ['a folder, even an empty one', { Trips: { Rome: { Other: {} } } }]
+  ])('leaves the ones with something inside: %s', async (_, trash) => {
+    expect(await remove(trash, 'Trips/Rome')).toEqual(trash)
+  })
+
+  it('leaves the ones where the files were not', async () => {
+    expect(await remove({ Trips: {}, Home: {} }, 'Trips', '')).toEqual({ Home: {} })
+  })
+
+  it('does not ask to remove a folder that is not empty: the system may do it with all that is inside', async () => {
+    const folder = new FakeFolder({ '_Grimer trash': { Trips: { 'a.jpg': 'A' } } })
+    const removeEntry = vi.spyOn(FakeFolder.prototype, 'removeEntry')
+    await removeEmptySubfolders(folder, [{ folder: 'Trips' }])
+    expect(removeEntry).not.toHaveBeenCalled()
+  })
+
+  it('never fails, and needs no trash', async () => {
+    await removeEmptySubfolders(new FakeFolder(), [{ folder: 'Trips' }])
+  })
+})
+
 describe('trash folder', () => {
   it('is empty until something is moved there, and then lists only photos and videos', async () => {
     const folder = new FakeFolder()
@@ -316,7 +459,20 @@ describe('trash folder', () => {
     trash.files.set('a.jpg', new Blob(['A'])).set('notes.txt', new Blob(['N']))
     expect(await openTrash(folder)).toBe(trash)
     expect([...trash.files.keys()]).toEqual(['.nomedia', 'a.jpg', 'notes.txt'])
-    expect((await listTrash(folder)).map((file) => file.name)).toEqual(['a.jpg'])
+    expect((await listTrash(folder)).map((file) => file.path)).toEqual(['a.jpg'])
+  })
+
+  it('lists what is in its subfolders too', async () => {
+    const trash = { 'a.jpg': '1', Trips: { 'a.jpg': '2', Rome: { 'a.jpg': '3' } } }
+    const files = await listTrash(new FakeFolder({ Trips: { 'b.jpg': '4' }, '_Grimer trash': trash }))
+    expect(files.map((file) => file.path)).toEqual(['a.jpg', 'Trips/a.jpg', 'Trips/Rome/a.jpg'])
+    expect([...(await readStamps(files)).keys()]).toEqual(files.map((file) => file.path))
+  })
+
+  it.each(['NotReadableError', 'NotFoundError'])('is not shorter, nor empty, when one of its subfolders cannot be read (%s)', async (name) => {
+    const folder = new FakeFolder({ '_Grimer trash': { 'a.jpg': 'A', Trips: { 'b.jpg': 'B' } } })
+    folder.folders.get('_Grimer trash').folders.get('Trips').values = () => { throw error(name) }
+    await expect(listTrash(folder)).rejects.toThrow('Trips')
   })
 
   it('works without .nomedia', async () => {
@@ -342,13 +498,13 @@ describe('trash folder', () => {
     const folder = new FakeFolder()
     const read = async (content, lastModified) => {
       folder.files.set('a.jpg', new File([content], 'a.jpg', { lastModified }))
-      return (await readStamps([await folder.getFileHandle('a.jpg')])).get('a.jpg')
+      return (await readStamps([placeFile(await folder.getFileHandle('a.jpg'), folder, 'Trips')])).get('Trips/a.jpg')
     }
     const stamp = await read('A', 1)
     expect(await read('A', 1)).toBe(stamp)
     expect(await read('AA', 1)).not.toBe(stamp)
     expect(await read('B', 2)).not.toBe(stamp)
-    expect(await readStamps([new FakeHandle(folder, 'gone.jpg')])).toEqual(new Map([['gone.jpg', null]]))
+    expect(await readStamps([placeFile(new FakeHandle(folder, 'gone.jpg'), folder, '')])).toEqual(new Map([['gone.jpg', null]]))
   })
 
   it('adds up the sizes, skipping the files that are gone', async () => {

@@ -1,4 +1,4 @@
-import { driveApp, expect, pick, test as grimerTest, TRASH_FOLDER } from './support/grimer'
+import { driveApp, expect, pick, test as grimerTest, TRASH_FOLDER, without } from './support/grimer'
 import { inProfile } from './support/profile'
 
 const test = grimerTest.extend(inProfile)
@@ -7,7 +7,6 @@ const PHOTOS = ['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg']
 const NOTHING_SAVED = 'Select a folder to start cleaning.'
 
 const summary = (swiped, marked) => `${swiped} swiped so far, ${marked} marked for deletion.`
-const without = (all, names) => pick(all, Object.keys(all).filter((name) => !names.includes(name)))
 
 /** Checks the photo on screen, the counter and how many photos are marked. */
 async function expectAt(grimer, name, counter, markedCount) {
@@ -672,9 +671,13 @@ test('data of another version, or that makes no sense, is ignored and then repla
   }), { change, ofFolder })
 
   const changes = [
-    '({ ...saved, version: 2 })',
+    '({ ...saved, version: 3 })',
+    '({ ...saved, version: 1 })', // without the names that it had
+    '({ ...saved, version: 1, judged: [null] })',
+    '({ ...saved, version: 1, judged: 1 })',
     '({ ...saved, judged: [null] })',
     '({ ...saved, judged: [{ ...saved.judged[0], isMarked: "maybe" }] })',
+    '({ ...saved, judged: [{ ...saved.judged[0], path: 1 }] })',
     '({ ...saved, judged: 1 })',
     '({ ...saved, id: "another" })',
     '({ ...saved, id: null })',

@@ -5,20 +5,21 @@ import ErrorModal from './components/ErrorModal.vue'
 import SwipeScreen from './components/SwipeScreen.vue'
 import ReviewScreen from './components/ReviewScreen.vue'
 import TrashScreen from './components/TrashScreen.vue'
-import { describeSkipped, scanDirectory, scanFolder } from './utils/fileScanner'
+import { describeSkipped, scanFolder, TRASH_FOLDER } from './utils/fileScanner'
 import { formatSize } from './utils/formatSize'
 import { loadSortOrder, readDetails, saveSortOrder, sortByDate } from './utils/photoOrder'
+import { loadPreference, savePreference } from './utils/preferences'
 import { applyChoices, loadSession, loadSessionToResume, pendingSaves, saveSession } from './utils/session'
-import { createMover, GoneError, listTrash, openTrash, readStamps, readUntouched, stampOf, totalSize, TRASH_FOLDER } from './utils/trash'
+import { createTreeMover, GoneError, listTrash, openTrash, readStamps, readUntouched, removeEmptySubfolders, stampOf, totalSize } from './utils/trash'
 import { applyUpdatesWhen } from './utils/pwa'
 
 const isSupported = ref(true)
 const currentView = ref('intro') // intro, swiping, review, trash
 let folder = null
-let folderOrder = null // the order of its photos
-let fileDetails = new Map() // name, size and date of its photos, as they were when it was opened
+let folderOptions = null // how it was opened: { sortOrder, withSubfolders }
+let fileDetails = new Map() // path, size and date of its photos, as they were when it was opened
 const files = shallowRef([]) // always replaced, never changed in place
-const skippedText = ref('') // about its files that cannot be shown
+const skippedText = ref('') // about what is in it but cannot be shown
 const currentIndex = ref(0) // position in files; files.length means all swiped
 const markedFiles = reactive(new Set())
 const failedFiles = reactive(new Set()) // the marked ones that could not be moved to the trash
@@ -29,7 +30,9 @@ const isBusy = ref(false) // files are being moved or deleted
 const progress = reactive({ action: '', current: 0, total: 0 }) // of the operation on the files; total is 0 when there is none
 const isSelecting = ref(false) // from the tap on "Open Folder" or "Resume" until the folder is open
 const savedSession = shallowRef() // undefined while it is being read, null when there is none
-const sortOrder = ref(loadSortOrder()) // for the next folder: an open one keeps its order
+// For the next folder: an open one stays as it is
+const sortOrder = ref(loadSortOrder())
+const withSubfolders = ref(loadPreference('subfolders') === 'yes')
 
 onMounted(() => {
   if (!('showDirectoryPicker' in window)) {
@@ -40,6 +43,7 @@ onMounted(() => {
 applyUpdatesWhen(computed(() => currentView.value === 'intro' && !isSelecting.value && pendingSaves.value === 0))
 
 watch(sortOrder, saveSortOrder)
+watch(withSubfolders, (value) => savePreference('subfolders', value ? 'yes' : 'no'))
 
 loadSession().then((session) => { savedSession.value = session })
 setTimeout(() => { savedSession.value ??= null }, 2000) // the first screen does not wait forever: "Resume" can come later
@@ -47,7 +51,7 @@ setTimeout(() => { savedSession.value ??= null }, 2000) // the first screen does
 // After every change, and not when the app is closed: a phone may close it without a word
 watch([files, currentIndex, () => markedFiles.size], () => {
   const isOver = currentIndex.value >= files.value.length && markedFiles.size === 0
-  saveSession(isOver ? null : { folder, sortOrder: folderOrder, judged: describeJudged() })
+  saveSession(isOver ? null : { folder, ...folderOptions, judged: describeJudged() })
 })
 
 /** The photos judged so far, as they were when the folder was opened: if one changes, its choice is no longer good. */
@@ -78,7 +82,7 @@ const handleSelectFolder = opening(async () => {
     alert('This is the trash of Grimer. Open the folder that contains it.')
     return
   }
-  await openFolder(handle, sortOrder.value, [])
+  await openFolder(handle, { sortOrder: sortOrder.value, withSubfolders: withSubfolders.value }, [])
 })
 
 const handleResume = opening(async () => {
@@ -99,7 +103,8 @@ const handleResume = opening(async () => {
     alert('To resume, Grimer needs the permission to edit the files in this folder.')
     return
   }
-  const isOpen = await openFolder(session.folder, session.sortOrder, session.judged)
+  const { sortOrder, withSubfolders } = session
+  const isOpen = await openFolder(session.folder, { sortOrder, withSubfolders }, session.judged)
   if (!isOpen) { // no photos are left
     savedSession.value = null
     saveSession(null)
@@ -107,25 +112,24 @@ const handleResume = opening(async () => {
 })
 
 /** Shows the folder, starting after the photos already judged. Returns false, and changes nothing, if there is nothing to show. */
-const openFolder = async (handle, order, judged) => {
+const openFolder = async (handle, options, judged) => {
   isLoading.value = true
-  const { files: scanned, skipped } = await scanFolder(handle)
-  const details = await readDetails(scanned)
+  const scan = await scanFolder(handle, options)
+  const details = await readDetails(scan.files)
   const trashed = await listTrash(handle)
-  if (scanned.length === 0 && trashed.length === 0) {
-    alert(skipped.size > 0
-      ? `There is nothing Grimer can show in this folder. ${describeSkipped(skipped)}.`
-      : 'No scanable media found in this folder!')
+  const skipped = describeSkipped(scan)
+  if (scan.files.length === 0 && trashed.length === 0) {
+    alert(skipped ? `There is nothing Grimer can show in this folder. ${skipped}.` : 'No scanable media found in this folder!')
     return false
   }
 
-  const { files: ordered, judgedCount, marked } = applyChoices(judged, sortByDate(scanned, details, order), details)
+  const { files: ordered, judgedCount, marked } = applyChoices(judged, sortByDate(scan.files, details, options.sortOrder), details)
   folder = handle
-  folderOrder = order
+  folderOptions = options
   fileDetails = details
   files.value = ordered
   trashFiles.value = trashed
-  skippedText.value = describeSkipped(skipped)
+  skippedText.value = skipped
   markedFiles.clear()
   marked.forEach((file) => markedFiles.add(file))
   failedFiles.clear()
@@ -134,12 +138,12 @@ const openFolder = async (handle, order, judged) => {
   return true
 }
 
-const handleMarkDelete = (fileHandle) => {
-  markedFiles.add(fileHandle)
+const handleMarkDelete = (file) => {
+  markedFiles.add(file)
 }
 
-const handleKeep = (fileHandle) => {
-  handleUnmark(fileHandle) // the last choice wins
+const handleKeep = (file) => {
+  handleUnmark(file) // the last choice wins
 }
 
 const handleNext = () => {
@@ -158,21 +162,19 @@ const openReview = () => {
   currentView.value = 'review'
 }
 
-const handleUnmark = (fileHandle) => {
-  markedFiles.delete(fileHandle)
-  failedFiles.delete(fileHandle)
+const handleUnmark = (file) => {
+  markedFiles.delete(file)
+  failedFiles.delete(file)
 }
 
-/** Reads the trash again from the disk. If it cannot, what is known stays and it returns false. */
+/** Reads the trash again from the disk. If it cannot, what is known stays. */
 const refreshTrash = async () => {
   try {
     const trashed = await listTrash(folder)
     trashStamps = await readStamps(trashed) // before they are shown: what changes later is noticed
     trashFiles.value = trashed
-    return true
   } catch (err) {
     console.error('Failed to read the trash:', err)
-    return false
   }
 }
 
@@ -185,15 +187,15 @@ const handleOpenTrash = async () => {
 
 /**
  * Compares the trash on the disk with the one on screen. Returns what is wrong, or null if it is still the same: same
- * names, and no file replaced.
+ * paths, and no file replaced.
  */
 const findTrashProblem = async () => {
   try {
     const stamps = await readStamps(await listTrash(folder))
-    const isUnreadable = ({ name }) => stamps.get(name) === null && trashStamps.get(name) !== null
+    const isUnreadable = ({ path }) => stamps.get(path) === null && trashStamps.get(path) !== null
     if (trashFiles.value.some(isUnreadable)) return 'cannot be read'
     const isSame = stamps.size === trashFiles.value.length &&
-      trashFiles.value.every(({ name }) => stamps.has(name) && stamps.get(name) === trashStamps.get(name))
+      trashFiles.value.every(({ path }) => stamps.has(path) && stamps.get(path) === trashStamps.get(path))
     return isSame ? null : 'has changed'
   } catch (err) {
     console.error('Failed to read the trash:', err)
@@ -209,29 +211,33 @@ const exclusive = (operation) => async (...args) => {
     await operation(...args)
   } finally {
     isBusy.value = false
+    progress.total = 0
   }
 }
 
-/** Runs the action returned by `prepare` on each file, and shows the progress. Returns its results, and the errors, by file. */
-const processFiles = async (actionName, fileHandles, prepare) => {
+/**
+ * Runs the action returned by `prepare` on each file, and shows the progress: it stays until the whole operation is over,
+ * because reading the folder again can take long. Returns the results of the action, and the errors, by file.
+ */
+const processFiles = async (actionName, filesToProcess, prepare) => {
   const done = new Map()
   const errors = new Map()
   const action = await prepare().catch((err) => () => { throw err }) // then every file fails
 
-  let current = 1
-  Object.assign(progress, { action: actionName, current, total: [...fileHandles].length })
+  let current = 0
+  Object.assign(progress, { action: actionName, current: 1, total: [...filesToProcess].length })
   const timer = setInterval(() => { progress.current = current }, 100) // not at every file: drawing it takes time too
-  for (const fileHandle of fileHandles) {
-    try {
-      done.set(fileHandle, await action(fileHandle))
-    } catch (err) {
-      console.error('Failed to process:', fileHandle.name, err)
-      errors.set(fileHandle, err)
-    }
+  for (const file of filesToProcess) {
     current++
+    try {
+      done.set(file, await action(file))
+    } catch (err) {
+      console.error('Failed to process:', file.path, err)
+      errors.set(file, err)
+    }
   }
   clearInterval(timer)
-  progress.total = 0
+  progress.current = current
   return { done, errors }
 }
 
@@ -249,11 +255,13 @@ const describeResult = (text, errors, isOnDisk) => {
   ].filter(Boolean).join(' ')
 }
 
-/** Among the files, given with their names, the ones that are no longer in the folder. */
-const findGone = async (names) => {
+/** Among these files, the ones that are no longer in the folder. */
+const findGone = async (candidates) => {
   try {
-    const onDisk = new Set((await scanDirectory(folder)).map(f => f.name))
-    return [...names.keys()].filter(f => !onDisk.has(names.get(f)))
+    const { files: found, unreadable } = await scanFolder(folder, folderOptions)
+    const onDisk = new Set(found.map(({ path }) => path))
+    const mayBeThere = ({ path }) => onDisk.has(path) || unreadable.some((subfolder) => path.startsWith(`${subfolder}/`))
+    return candidates.filter((file) => !mayBeThere(file))
   } catch (err) {
     console.error('Failed to read the folder:', err)
     return []
@@ -261,15 +269,14 @@ const findGone = async (names) => {
 }
 
 const handleMoveToTrash = exclusive(async () => {
-  const names = new Map([...markedFiles].map(f => [f, f.name])) // now, because move() changes the handles
   // Not a copy of the set: a file restored in the meantime is skipped
-  const { done: moved, errors } = await processFiles('Moving', markedFiles, async () => createMover(await openTrash(folder)))
-  
+  const { done: moved, errors } = await processFiles('Moving', markedFiles, async () => createTreeMover(await openTrash(folder)))
+
   trashFiles.value = [...trashFiles.value, ...moved.values()]
   const gone = new Set(moved.keys())
   if (errors.size > 0) { // a failed file may have been moved all the same: only the disk knows
     await refreshTrash()
-    for (const f of await findGone(names)) gone.add(f)
+    for (const f of await findGone([...errors.keys()])) gone.add(f)
   }
 
   // Drop the files that are gone and keep pointing at the same next file
@@ -287,21 +294,22 @@ const handleMoveToTrash = exclusive(async () => {
 
 /** Shows the trash as it is now, and tells how the operation went. */
 const showErrorsInTrash = async (text, errors) => {
-  const isRead = await refreshTrash()
-  const names = new Set(trashFiles.value.map(f => f.name))
-  alert(describeResult(text, errors, f => !isRead || names.has(f.name)))
+  await refreshTrash()
+  const paths = new Set(trashFiles.value.map(f => f.path))
+  alert(describeResult(text, errors, f => paths.has(f.path)))
 }
 
-const handleRestore = exclusive(async (fileHandles) => {
-  const { done: restored, errors } = await processFiles('Restoring', fileHandles, () => createMover(folder))
+const handleRestore = exclusive(async (filesToRestore) => {
+  const { done: restored, errors } = await processFiles('Restoring', filesToRestore, async () => createTreeMover(folder))
+  await removeEmptySubfolders(folder, filesToRestore)
   trashFiles.value = trashFiles.value.filter(f => !restored.has(f))
   if (errors.size > 0) await showErrorsInTrash(`Restored ${restored.size} files.`, errors)
 })
 
 const handleEmptyTrash = exclusive(async () => {
-  const fileHandles = trashFiles.value
-  const size = formatSize(await totalSize(fileHandles))
-  if (!confirm(`Permanently delete ${fileHandles.length} items and free up ${size}? This cannot be undone.`)) return
+  const filesToDelete = trashFiles.value
+  const size = formatSize(await totalSize(filesToDelete))
+  if (!confirm(`Permanently delete ${filesToDelete.length} items and free up ${size}? This cannot be undone.`)) return
 
   // After the confirmation, which may have been open for long: never delete what the user has not seen
   const problem = await findTrashProblem()
@@ -311,13 +319,11 @@ const handleEmptyTrash = exclusive(async () => {
     return
   }
 
-  const { done: deleted, errors } = await processFiles('Deleting', fileHandles, async () => {
-    const trash = await openTrash(folder)
-    return async (fileHandle) => {
-      if (stampOf(await readUntouched(fileHandle)) !== trashStamps.get(fileHandle.name)) throw new Error('Replaced in the meantime')
-      await trash.removeEntry(fileHandle.name)
-    }
+  const { done: deleted, errors } = await processFiles('Deleting', filesToDelete, async () => async (file) => {
+    if (stampOf(await readUntouched(file)) !== trashStamps.get(file.path)) throw new Error('Replaced in the meantime')
+    await file.parent.removeEntry(file.name)
   })
+  await removeEmptySubfolders(folder, filesToDelete)
   trashFiles.value = trashFiles.value.filter(f => !deleted.has(f))
   if (errors.size > 0) await showErrorsInTrash(`Deleted ${deleted.size} files.`, errors)
 })
@@ -329,6 +335,7 @@ const handleEmptyTrash = exclusive(async () => {
     <IntroScreen 
       v-if="isSupported && currentView === 'intro' && !isLoading && savedSession !== undefined" 
       v-model:sortOrder="sortOrder"
+      v-model:withSubfolders="withSubfolders"
       :session="savedSession"
       :onResume="handleResume"
       :onSelectFolder="handleSelectFolder" 
@@ -342,6 +349,7 @@ const handleEmptyTrash = exclusive(async () => {
     <SwipeScreen 
       v-if="currentView === 'swiping' && !isLoading"
       v-model:sortOrder="sortOrder"
+      v-model:withSubfolders="withSubfolders"
       :file="files[currentIndex]"
       :nextFile="files[currentIndex + 1]"
       :index="currentIndex"

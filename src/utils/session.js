@@ -2,8 +2,8 @@ import { ref } from 'vue'
 
 /*
  * One saved session, to start again from where the user was when the app is closed. Two records:
- * - the session: { id, folderName, sortOrder, judged: [{ name, size, lastModified, isMarked }] }, with the photos in the
- *   order they were judged. It is always written whole, so it is something that was on the screen, never a mix.
+ * - the session: { id, folderName, sortOrder, withSubfolders, judged: [{ path, size, lastModified, isMarked }] }, with the
+ *   photos in the order they were judged. It is always written whole, so it is something that was on the screen, never a mix.
  * - the folder, whose key has the id of the session, so the choices made in a folder never end up in another one.
  *   Chromium takes a while to save a folder, and if the page is closed before the end everything written with it is lost:
  *   it is written when it is opened, not at every choice. And in a private window Chrome 153 crashes when it reads one
@@ -14,7 +14,7 @@ const DB_NAME = 'grimer'
 const STORE = 'session'
 const SESSION_KEY = 'last'
 const folderKey = (id) => ['folder', id]
-const VERSION = 1 // of the format: a session saved with another one is ignored
+const VERSION = 2 // of the format: a session saved with another one is ignored, except the first
 const TIMEOUT = 5000 // ms: later than this, the tap on "Resume" is too old to ask for the permission
 
 /** How many saves are not on the disk yet. */
@@ -108,15 +108,26 @@ export async function saveSession(session) {
   }
 }
 
-const isValid = (session) => session?.version === VERSION &&
-  Array.isArray(session.judged) && session.judged.every((photo) => typeof photo?.isMarked === 'boolean')
+const isValid = (session) => session?.version === VERSION && Array.isArray(session.judged) &&
+  session.judged.every((photo) => typeof photo?.isMarked === 'boolean' && typeof photo.path === 'string')
+
+/** Before the subfolders there were only names: all the photos were directly in the folder, where path and name are the same. */
+const upgrade = (session) => session?.version === 1 && Array.isArray(session.judged)
+  ? { ...session, version: VERSION, withSubfolders: false, judged: session.judged.map((photo) => ({ ...photo, path: photo?.name })) }
+  : session
+
+/** null if there is none, or it makes no sense. */
+async function readSession(store) {
+  const session = upgrade(await resultOf(store.get(SESSION_KEY)))
+  return isValid(session) ? session : null
+}
 
 /** The saved session, without its folder. null if there is none or it cannot be read: it never fails. */
 export async function loadSession() {
   try {
     const store = (await connect()).transaction(STORE).objectStore(STORE)
-    const session = await resultOf(store.get(SESSION_KEY))
-    const hasFolder = isValid(session) && await resultOf(store.getKey(folderKey(session.id))) !== undefined
+    const session = await readSession(store)
+    const hasFolder = session && await resultOf(store.getKey(folderKey(session.id))) !== undefined
     return hasFolder ? session : null
   } catch (err) {
     console.warn('The saved session cannot be read:', err)
@@ -127,8 +138,8 @@ export async function loadSession() {
 /** The saved session with its folder, or null if there is none. It rejects when it cannot tell. */
 export const loadSessionToResume = () => inTime((async () => {
   const store = (await connect()).transaction(STORE).objectStore(STORE)
-  const session = await resultOf(store.get(SESSION_KEY))
-  if (!isValid(session)) return null
+  const session = await readSession(store)
+  if (!session) return null
   const folder = await resultOf(store.get(folderKey(session.id)))
   if (folder?.kind !== 'directory') return null
   written = { folder, id: session.id }
@@ -137,14 +148,14 @@ export const loadSessionToResume = () => inTime((async () => {
 
 /**
  * Finds the judged photos among the `files` that are in the folder now. A choice is still good only for the same file:
- * same name, size and date. All the others, new or changed, have to be judged, and come later in the order they have.
+ * same path, size and date. All the others, new or changed, have to be judged, and come later in the order they have.
  */
 export function applyChoices(judged, files, details) {
-  const byName = new Map(files.map((file) => [file.name, file]))
+  const byPath = new Map(files.map((file) => [file.path, file]))
   const found = new Set()
   const marked = []
-  for (const { name, size, lastModified, isMarked } of judged) {
-    const file = byName.get(name)
+  for (const { path, size, lastModified, isMarked } of judged) {
+    const file = byPath.get(path)
     const now = details.get(file)
     if (!now || now.size !== size || now.lastModified !== lastModified) continue
     found.add(file)
