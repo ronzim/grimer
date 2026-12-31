@@ -19,7 +19,7 @@ const state = ref('loading') // loading, loaded, failed
 const image = ref(null)
 const isCovered = ref(false) // a big photo is ready, but "Loading..." must take the place of the previous one first
 let controller // aborted when the file has changed, or the card is gone
-let blankCheck = null // rejects if the photo has nothing to show; null when there is no doubt
+let blankCheck = null // of the photo that has been loaded: rejects if it has nothing to show
 
 watch(() => props.fileHandle, async (fileHandle, _, onCleanup) => {
   let url = null
@@ -67,7 +67,7 @@ const checkPhoto = async () => {
   }
 }
 
-/** To be called when the photo or the message is on screen. While there is a doubt that it is blank, a photo is not visible. */
+/** To be called when the photo or the message is on screen. Until it is known not to be blank, a photo is not visible. */
 const tellVisible = async () => {
   if (blankCheck && state.value === 'loaded') {
     const { signal } = controller

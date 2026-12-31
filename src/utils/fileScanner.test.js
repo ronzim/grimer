@@ -15,7 +15,8 @@ const scannedNames = async (entries) => (await scanDirectory(folder('photos', en
 
 describe('scanDirectory', () => {
   it.each([
-    'jpg', 'jpeg', 'jfif', 'png', 'apng', 'gif', 'webp', 'avif', 'bmp', 'jxl', 'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp', '3g2'
+    'jpg', 'jpeg', 'jfif', 'png', 'apng', 'gif', 'webp', 'avif', 'bmp', 'jxl', 'mpo',
+    'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp', '3gpp', '3g2'
   ])('finds .%s files', async (ext) => {
     expect(await scannedNames([file(`a.${ext}`)])).toEqual([`a.${ext}`])
   })
@@ -63,7 +64,7 @@ describe('scanFolder', () => {
     })
   })
 
-  it.each(['heic', 'heif', 'dng', 'tiff', 'cr2', 'avi', 'wmv', 'mpg'])('counts .%s files', async (extension) => {
+  it.each(['heic', 'heif', 'dng', 'tiff', 'jp2', 'cr2', 'nrw', 'avi', 'wmv', 'mpg'])('counts .%s files', async (extension) => {
     expect(await scan([`a.${extension}`])).toEqual({ found: [], skipped: { [extension]: 1 } })
   })
 
@@ -88,7 +89,7 @@ describe('describeSkipped', () => {
 })
 
 describe('isVideo', () => {
-  const VIDEOS = ['a.mp4', 'a.mov', 'a.webm', 'a.mkv', 'a.3gp', 'IMG_1.MOV', 'photo.jpg.mp4']
+  const VIDEOS = ['a.mp4', 'a.mov', 'a.webm', 'a.mkv', 'a.3gp', 'a.3gpp', 'IMG_1.MOV', 'photo.jpg.mp4']
   const PHOTOS = ['a.jpg', 'a.gif', 'a.avif', 'clip.mp4.jpg']
 
   it.each(VIDEOS)('without a type, %s is a video', (name) => {

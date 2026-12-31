@@ -1,7 +1,34 @@
 import { expect, pick, test, TRASH_FOLDER } from './support/grimer'
 
-// 400x600 pixels, all of the same dark red
-const AVIF = Buffer.from('AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAAD8AAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSECAAAAABRpc3BlAAAAAAAAAZAAAAJYAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAABHbWRhdBIACgo4YnHyu2gIaDSAMi8SUJjBMAANAAAEl8rYOPQUwvdxU3iBL653dS7K/q8hx2bDdY/QMdgkpT82FrYXQA==', 'base64')
+// 400x600 pixels, half blue and half red
+const AVIF = Buffer.from('AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAAFYAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSECAAAAABRpc3BlAAAAAAAAAZAAAAJYAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAABebWRhdBIACgo4YnHyu2gIaDSAMkYTYJixOAAFgAIEl78skiLqfQ6p+sQB2ZJvlTGMvAwPHYwF2prCD5aB+yVdEP0U6eqgAIy8qf0aJxVxB/eJi1dQ66gpS18l', 'base64')
+
+// 400x600 pixels, all red, as a JPEG XL. Only the most recent browsers can open it
+const JXL = Buffer.from('/wq6EuDxABRIAKTCDgwAAAAAAAAAAAAAIWsVAIAKlVHGDV7O9Xz5ocNi2sZ1hrbatrCSFcBI4Qln6C7GeI3BARRwjLGhQhwBgGA4Ogj8guH7w9PjEOSUQoTtxzSpR187LAUvJBAlKPk4BEiSVuHT6zeM7tQ11RVNqmfo+atC9/P5ojHOeB7keTWlSUHt9PRhFXnID1FzPWL/tQvBKlWt81BoSBII1wAAAAAAjIyosRuDdmlaDE7FIEQIMQg7IdFTAA0gkUYEmp4PIDhINBQQqDZnGwxNxBFlVV1Vc15W1VXlf3pVnWdjVVfVySNVdVXFS/1Nl/76sFwwrvgBoSQB', 'base64')
+
+/** A part of an AVIF or JXL file. */
+function box(type, content) {
+  const header = Buffer.alloc(8)
+  header.writeUInt32BE(header.length + content.length)
+  header.write(type, 4)
+  return Buffer.concat([header, content])
+}
+
+// To be ignored. Without it the samples would be suspicious because they have too few bytes, whatever their format
+const PADDING = box('free', Buffer.from(Array.from({ length: 10_000 }, (_, i) => i % 256)))
+
+/** AVIF with PADDING before the picture. */
+const LONG_AVIF = (() => {
+  const dataAt = AVIF.indexOf('mdat') - 4
+  const start = Buffer.from(AVIF.subarray(0, dataAt))
+  const whereIsPicture = Buffer.from([0, 0, 0, dataAt + 8])
+  start.writeUInt32BE(dataAt + 8 + PADDING.length, start.indexOf(whereIsPicture))
+  return Buffer.concat([start, PADDING, AVIF.subarray(dataAt)])
+})()
+
+const LONG_JXL = Buffer.concat([
+  box('JXL ', Buffer.from([0x0d, 0x0a, 0x87, 0x0a])), box('ftyp', Buffer.from('jxl \0\0\0\0jxl ')), PADDING, box('jxlc', JXL)
+])
 
 const NO_PREVIEW = 'Preview not available'
 
@@ -103,50 +130,85 @@ test('a file that cannot be opened has its name, its size and a message, and can
   expect(await grimer.trashOnDisk()).toEqual(pick(all, ['broken.3gp', 'broken.jpg']))
 })
 
-test('a photo that is loaded but has nothing to show has the message; one that is all black, or half missing, does not', async ({ grimer, page }) => {
-  await page.goto('')
-  const [jpeg, png, webp, blackJpeg, blackWebp] = [
-    await encodePicture(page, 'image/jpeg'), await encodePicture(page, 'image/png'), await encodePicture(page, 'image/webp'),
-    await encodePicture(page, 'image/jpeg', 'black'), await encodePicture(page, 'image/webp', 'black')
-  ]
-  // Not only a few bytes, that would be suspicious in any format: they are followed by 10,000 to ignore
-  const longAvif = [...AVIF, 0, 0, 10_000 >> 8, 10_000 & 0xff, ...Buffer.from('free'), ...new Uint8Array(9992)]
-  const damagedAvif = longAvif.with(AVIF.length - 20, longAvif[AVIF.length - 20] ^ 0xff)
-  // According to its first bytes it is 6000x5000: photos this big are shown in another way
-  const huge = [...Buffer.from('RIFF\0\0\0\x01WEBP'), ...webp.slice(Buffer.from(webp).indexOf('VP8 '), -2)]
-  huge.splice(26, 4, 6000 & 0xff, 6000 >> 8, 5000 & 0xff, 5000 >> 8)
-  const files = { // name → content, and the size on the card if there is nothing to show
-    'cut.webp': [webp.slice(0, -2), true],
-    'huge.webp': [huge, true],
-    'cut.avif': [AVIF.subarray(0, -2), true],
-    'damaged.avif': [damagedAvif, true],
-    'start.jpg': [jpeg.slice(0, 700), true],
-    'start.png': [png.slice(0, 100), true],
-    'half.jpg': [jpeg.slice(0, jpeg.length / 2), false],
-    'half.png': [png.slice(0, png.length / 2), false],
-    'whole.webp': [webp, false],
-    'whole.avif': [longAvif, false],
-    'black.webp': [blackWebp, false],
-    'black.jpg': [blackJpeg, false]
-  }
-  for (const [name, [content]] of Object.entries(files)) await grimer.addFile(name, content)
+/** Opens a folder with these files, deletes the ones with nothing to show and checks that only they leave the disk. */
+async function expectBlank(grimer, blank, visible) {
+  const files = { ...blank, ...visible }
+  for (const [name, content] of Object.entries(files)) await grimer.addFile(name, content)
   await grimer.reopen()
   const all = await grimer.contentOnDisk()
 
-  for (const [name, [content, isBlank]] of Object.entries(files).toReversed()) {
-    if (isBlank) {
-      const size = content.length < 1000 ? `${content.length} B` : `${Math.round(content.length / 1000)} KB`
-      await expectNoPreview(grimer, name, size)
+  for (const name of Object.keys(files).toReversed()) {
+    if (name in blank) {
+      const { length } = files[name]
+      await expectNoPreview(grimer, name, length < 1000 ? `${length} B` : `${Math.round(length / 1000)} KB`)
     } else {
       await expect(grimer.photo).toHaveAttribute('alt', name)
       await expect(grimer.deleteButton).toBeEnabled()
-      await expect(grimer.photo).toHaveAttribute('alt', name)
+      await expect(grimer.photo).toHaveAttribute('alt', name) // still there
     }
     await expect(grimer.deleteButton).toBeEnabled()
-    await (isBlank ? grimer.deleteButton : grimer.keepButton).tap()
+    await (name in blank ? grimer.deleteButton : grimer.keepButton).tap()
   }
-  await expect(grimer.reviewItems).toHaveCount(6)
-  expect(await moveMarkedToTrash(grimer)).toEqual(pick(all, Object.keys(files).filter((name) => !files[name][1])))
+  await expect(grimer.reviewItems).toHaveCount(Object.keys(blank).length)
+  expect(await moveMarkedToTrash(grimer)).toEqual(pick(all, Object.keys(visible)))
+  expect(await grimer.trashOnDisk()).toEqual(pick(all, Object.keys(blank)))
+}
+
+test('a photo that is loaded but has nothing to show has the message; one that is half missing does not', async ({ grimer, page }) => {
+  await page.goto('')
+  const jpeg = await encodePicture(page, 'image/jpeg')
+  const png = await encodePicture(page, 'image/png')
+  const webp = await encodePicture(page, 'image/webp')
+  const damagedAvif = Buffer.from(LONG_AVIF)
+  damagedAvif[damagedAvif.length - 20] ^= 0xff
+  // According to its first bytes it is 6000x5000: photos this big are shown in another way
+  const huge = [...Buffer.from('RIFF\0\0\0\x01WEBP'), ...webp.slice(Buffer.from(webp).indexOf('VP8 '), -2)]
+  huge.splice(26, 4, 6000 & 0xff, 6000 >> 8, 5000 & 0xff, 5000 >> 8)
+  await expectBlank(grimer, {
+    'cut.webp': webp.slice(0, -2),
+    'huge.webp': huge,
+    'cut.avif': LONG_AVIF.subarray(0, -2),
+    'damaged.avif': damagedAvif,
+    'cut.jxl': LONG_JXL.subarray(0, -2),
+    'start.jpg': jpeg.slice(0, 700),
+    'start.png': png.slice(0, 100),
+    'zeros.png': [...png].fill(0, 100), // of the right size, but not written to the end
+    'erased.jpg': [...jpeg].fill(0xff, 700)
+  }, {
+    'half.jpg': jpeg.slice(0, jpeg.length / 2),
+    'half.png': png.slice(0, png.length / 2),
+    'whole.webp': webp,
+    'whole.avif': LONG_AVIF
+  })
+})
+
+test('what a photo has to show does not depend on its extension', async ({ grimer, page }) => {
+  await page.goto('')
+  const webp = await encodePicture(page, 'image/webp')
+  await expectBlank(grimer, {
+    'cut-webp.jpg': webp.slice(0, -2),
+    'cut-webp.png': webp.slice(0, -2),
+    'cut-avif.jpg': LONG_AVIF.subarray(0, -2),
+    'cut-jxl.jpg': LONG_JXL.subarray(0, -2)
+  }, {
+    'whole-webp.jpg': webp,
+    'whole-avif.jpg': LONG_AVIF
+  })
+})
+
+test('a photo that is all black is not taken for one with nothing to show', async ({ grimer, page }) => {
+  await page.goto('')
+  const webp = await encodePicture(page, 'image/webp', 'black')
+  const bmp = Buffer.alloc(54 + 400 * 600 * 3) // every pixel is made of zeros, like the end of a file not written to the end
+  bmp.write('BM')
+  for (const [at, value] of [[2, bmp.length], [10, 54], [14, 40], [18, 400], [22, 600], [26, 1 | 24 << 16]]) bmp.writeUInt32LE(value, at)
+  await expectBlank(grimer, { 'cut-black.webp': webp.slice(0, -2) }, {
+    'black.jpg': await encodePicture(page, 'image/jpeg', 'black'),
+    'black.png': await encodePicture(page, 'image/png', 'black'),
+    'black.webp': webp,
+    'black-webp.jpg': webp,
+    'black.bmp': bmp
+  })
 })
 
 test('a photo with nothing to show cannot be chosen before the message is on screen', async ({ grimer, page }) => {

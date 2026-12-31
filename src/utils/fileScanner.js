@@ -1,11 +1,11 @@
 const EXTENSIONS = {
-  photo: ['jpg', 'jpeg', 'jfif', 'png', 'apng', 'gif', 'webp', 'avif', 'bmp', 'jxl'],
+  photo: ['jpg', 'jpeg', 'jfif', 'png', 'apng', 'gif', 'webp', 'avif', 'bmp', 'jxl', 'mpo'],
   // What is inside matters more than the extension: when the browser cannot play it, the card says so
-  video: ['mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp', '3g2'],
+  video: ['mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp', '3gpp', '3g2'],
   // Photos and videos that no Chromium browser can show
   skipped: [
-    'heic', 'heif', 'hif', 'tif', 'tiff',
-    'dng', 'arw', 'cr2', 'cr3', 'nef', 'orf', 'pef', 'raf', 'rw2', 'srw',
+    'heic', 'heif', 'hif', 'jp2', 'tif', 'tiff',
+    'dng', 'arw', 'cr2', 'cr3', 'nef', 'nrw', 'orf', 'pef', 'raf', 'rw2', 'srw',
     'avi', 'flv', 'm2ts', 'mpeg', 'mpg', 'mts', 'ogv', 'wmv'
   ]
 }

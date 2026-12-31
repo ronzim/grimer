@@ -36,8 +36,8 @@ The trash is a subfolder named `_Grimer trash` inside the folder you opened. It 
 
 | Type   | Extensions                        |
 |--------|-----------------------------------|
-| Image  | `.jpg` `.jpeg` `.jfif` `.png` `.apng` `.gif` `.webp` `.avif` `.bmp` `.jxl` |
-| Video  | `.mp4` `.m4v` `.mov` `.webm` `.mkv` `.3gp` `.3g2` |
+| Image  | `.jpg` `.jpeg` `.jfif` `.png` `.apng` `.gif` `.webp` `.avif` `.bmp` `.jxl` `.mpo` |
+| Video  | `.mp4` `.m4v` `.mov` `.webm` `.mkv` `.3gp` `.3gpp` `.3g2` |
 
 Whether a file can be opened also depends on the browser and on the device: `.jxl` needs a recent browser, and a video needs the right codec. When it cannot, or when the file is damaged, its name and size are shown with *Preview not available*. You can still keep it or delete it.
 
