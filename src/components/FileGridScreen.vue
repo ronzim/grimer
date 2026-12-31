@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import FolderPath from './FolderPath.vue'
 import ThumbnailCard from './ThumbnailCard.vue'
 
 defineProps({
@@ -15,11 +16,11 @@ defineProps({
 
 const grid = ref(null)
 
-// Not the name: move() changes it, and two files of different folders can have the same one
+// Not the path: if the trash cannot be read again, there may be both a file that is gone and the one that took its place
 const keys = new WeakMap()
-const keyOf = (fileHandle) => {
-  if (!keys.has(fileHandle)) keys.set(fileHandle, Symbol())
-  return keys.get(fileHandle)
+const keyOf = (file) => {
+  if (!keys.has(file)) keys.set(file, Symbol())
+  return keys.get(file)
 }
 </script>
 
@@ -36,13 +37,16 @@ const keyOf = (fileHandle) => {
 
     <div v-else ref="grid" class="grid">
       <div 
-        v-for="fileHandle in files" 
-        :key="keyOf(fileHandle)" 
+        v-for="file in files" 
+        :key="keyOf(file)" 
         class="grid-item"
       >
-        <ThumbnailCard :fileHandle="fileHandle" :scroller="grid" />
-        <span v-if="failedFiles?.has(fileHandle)" class="failed-sign">Not moved</span>
-        <button class="restore-btn" :disabled="isBusy" @click="onRestore(fileHandle)">Restore</button>
+        <div class="tile">
+          <ThumbnailCard :fileHandle="file" :scroller="grid" />
+          <span v-if="failedFiles?.has(file)" class="failed-sign">Not moved</span>
+          <button class="restore-btn" :disabled="isBusy" @click="onRestore(file)">Restore</button>
+        </div>
+        <FolderPath v-if="file.folder" :folder="file.folder" class="folder" />
       </div>
     </div>
 
@@ -77,7 +81,7 @@ header {
   padding: 10px;
 }
 
-.grid-item {
+.tile {
   position: relative;
   aspect-ratio: 1;
   border-radius: var(--radius-md);
@@ -94,6 +98,16 @@ header {
   color: white;
   font-size: 0.8rem;
   font-weight: bold;
+}
+
+.folder {
+  display: block; /* never cut: it may be all that tells two files apart */
+  padding: 4px;
+  color: #ccc;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .restore-btn {

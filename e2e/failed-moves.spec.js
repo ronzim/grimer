@@ -1,6 +1,4 @@
-import { expect, pick, test, TRASH_FOLDER } from './support/grimer'
-
-const without = (content, names) => pick(content, Object.keys(content).filter((name) => !names.includes(name)))
+import { expect, pick, test, TRASH_FOLDER, without } from './support/grimer'
 
 /** Replaces a method of a browser class, for example with one that fails. Returns the function that puts it back. */
 async function replaceMethod(page, className, method, replacement) {
@@ -13,7 +11,7 @@ async function replaceMethod(page, className, method, replacement) {
   return () => repair.evaluate((repair) => repair())
 }
 
-/** Makes each call to a method of a browser class wait. Returns the function that lets the first one waiting go on. */
+/** Makes each call to a method of a browser class wait. Returns the function that lets the first one go on, as soon as there is one. */
 async function holdEach(page, className, method) {
   const letNextGo = await page.evaluateHandle(({ className, method }) => {
     const waiting = []
@@ -23,7 +21,10 @@ async function holdEach(page, className, method) {
       await new Promise((resolve) => waiting.push(resolve))
       return original.apply(this, args)
     }
-    return () => waiting.shift()()
+    return async () => {
+      while (waiting.length === 0) await new Promise((resolve) => setTimeout(resolve))
+      waiting.shift()()
+    }
   }, { className, method })
   return () => letNextGo.evaluate((letNextGo) => letNextGo())
 }
@@ -187,7 +188,7 @@ test('the sign can be read also on a photo that cannot be shown and on a video',
         range.selectNodeContents(element)
         return range.getBoundingClientRect()
       }
-      const sign = [...item.children].find((element) => element.textContent === 'Not moved')
+      const sign = [...item.querySelectorAll('*')].find((element) => element.textContent === 'Not moved')
       const box = sign.getBoundingClientRect()
       const tile = item.getBoundingClientRect()
       const isInside = box.left >= tile.left && box.top >= tile.top && box.right <= tile.right && box.bottom <= tile.bottom
@@ -421,5 +422,23 @@ test.describe('the progress grows, and meanwhile nothing else can be done', () =
     await expect(grimer.trashItems).toHaveCount(0)
     expect(await grimer.trashOnDisk()).toEqual({})
     expect(await grimer.contentOnDisk()).toEqual(without(all, marked))
+  })
+
+  test('the text stays until the end, also while the folder is read again after an error', async ({ grimer, page }) => {
+    await grimer.open(['1.jpg', '2.jpg', '3.jpg'])
+    const [moved, locked] = await mark(grimer, 2)
+    const left = (await grimer.filesOnDisk()).filter((name) => name !== moved)
+    await grimer.lockFile(locked)
+    await grimer.reviewButton.tap()
+    const openTrashNext = await holdEach(page, 'FileSystemDirectoryHandle', 'getDirectoryHandle')
+    const text = page.locator('footer p')
+    await grimer.moveToTrashButton.tap()
+    await openTrashNext()
+    await expect.poll(() => grimer.filesOnDisk()).toEqual(left)
+    await page.waitForTimeout(300) // now the photos are done, and the app waits to read the trash
+    await expect(text).toHaveText('Moving 2 of 2...')
+    await openTrashNext()
+    await expect(text).toHaveText(/^1 item selected/)
+    expect(grimer.dialogs).toEqual(['Moved 1 files to trash. Failed: 1'])
   })
 })

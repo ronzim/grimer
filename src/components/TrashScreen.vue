@@ -19,7 +19,7 @@ defineProps({
     emptyText="The trash is empty."
     :files="files"
     :isBusy="isBusy"
-    :onRestore="(fileHandle) => onRestore([fileHandle])"
+    :onRestore="(file) => onRestore([file])"
     :onBack="onBack"
   >
     <div>

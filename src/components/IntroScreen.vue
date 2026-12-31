@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import SortOrderSelect from './SortOrderSelect.vue'
+import FolderOptions from './FolderOptions.vue'
 
 const props = defineProps({
   session: Object, // the one that can be resumed, or null
@@ -8,7 +8,9 @@ const props = defineProps({
   onSelectFolder: Function
 })
 
-const sortOrder = defineModel('sortOrder', { type: String, required: true }) // for "Open Folder": a session keeps its own
+// For "Open Folder": a session keeps its own
+const sortOrder = defineModel('sortOrder', { type: String, required: true })
+const withSubfolders = defineModel('withSubfolders', { type: Boolean, required: true })
 
 const markedCount = computed(() => props.session?.judged.filter((photo) => photo.isMarked).length)
 </script>
@@ -21,7 +23,7 @@ const markedCount = computed(() => props.session?.judged.filter((photo) => photo
     <div class="actions">
       <button v-if="session" class="primary resume" @click="onResume">Resume {{ session.folderName }}</button>
       <div class="new-folder">
-        <SortOrderSelect v-model="sortOrder" />
+        <FolderOptions v-model:sortOrder="sortOrder" v-model:withSubfolders="withSubfolders" />
         <button :class="{ primary: !session }" @click="onSelectFolder">Open Folder</button>
       </div>
     </div>
@@ -69,6 +71,17 @@ p {
   flex-direction: column;
   gap: var(--gap);
   align-items: center;
+}
+
+/* On a phone held sideways "Resume" is on the left only if the options are narrow, one above the other */
+@media (max-height: 400px) {
+  p {
+    margin: 0;
+  }
+
+  .new-folder {
+    max-width: 17rem;
+  }
 }
 
 button {

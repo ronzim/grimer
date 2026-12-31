@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref, shallowRef, watch } from 'vue'
+import FolderOptions from './FolderOptions.vue'
+import FolderSign from './FolderSign.vue'
 import MediaCard from './MediaCard.vue'
-import SortOrderSelect from './SortOrderSelect.vue'
 
 const props = defineProps({
   file: Object, // undefined when every file has been swiped
@@ -10,7 +11,7 @@ const props = defineProps({
   totalCount: Number,
   markedCount: Number,
   trashCount: Number,
-  skippedText: String, // about the files of the folder that cannot be shown; empty if there are none
+  skippedText: String, // about what is in the folder but cannot be shown; empty if there is nothing
   onMarkDelete: Function,
   onKeep: Function,
   onNext: Function,
@@ -20,7 +21,9 @@ const props = defineProps({
   onSelectFolder: Function
 })
 
-const sortOrder = defineModel('sortOrder', { type: String, required: true }) // for the next folder
+// For the next folder
+const sortOrder = defineModel('sortOrder', { type: String, required: true })
+const withSubfolders = defineModel('withSubfolders', { type: Boolean, required: true })
 
 const SWIPE_THRESHOLD = 100 // px needed to choose
 const DIRECTION_THRESHOLD = 10 // px after which the gesture is horizontal or ignored
@@ -168,12 +171,14 @@ const handleUndo = () => {
         <!-- With the same key, the preloaded card becomes the current one without loading again -->
         <MediaCard
           v-for="card in cards"
-          :key="card.name"
+          :key="card.path"
           :class="{ preloading: card !== file }"
           :fileHandle="card"
           :isActive="card === file"
           :onVisible="onVisible"
         />
+
+        <FolderSign v-if="file.folder" :folder="file.folder" />
 
         <!-- Overlay Labels -->
         <div v-if="xOffset > 50 && pressedFile === file" class="overlay delete">DELETE</div>
@@ -186,7 +191,7 @@ const handleUndo = () => {
       <div class="end-actions">
         <button v-if="markedCount > 0" @click="onReview">Review Deletions</button>
         <button v-if="trashCount > 0" @click="onOpenTrash">Trash ({{ trashCount }})</button>
-        <SortOrderSelect v-model="sortOrder" />
+        <FolderOptions v-model:sortOrder="sortOrder" v-model:withSubfolders="withSubfolders" />
         <button @click="onSelectFolder">Open Folder</button>
       </div>
     </div>

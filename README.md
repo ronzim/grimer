@@ -4,7 +4,7 @@ A browser-based media cleaner that lets you swipe through the files in a local f
 
 ## How it works
 
-1. **Open a folder** — click *Open Folder* and grant read/write access to a local directory via the browser's [File System Access API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API). *Photo order* decides whether the newest or the oldest files come first.
+1. **Open a folder** — click *Open Folder* and grant read/write access to a local directory via the browser's [File System Access API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API). *Photo order* decides whether the newest or the oldest files come first, and *Include subfolders* whether the ones in its subfolders are shown too.
 2. **Swipe** — media files are shown one at a time as cards:
    - Swipe / drag **right** (or click *Delete*) to mark a file for deletion.
    - Swipe / drag **left** (or click *Keep*) to keep the file.
@@ -14,13 +14,22 @@ A browser-based media cleaner that lets you swipe through the files in a local f
 4. **Move to trash** — the marked files are moved to the trash. Nothing is deleted yet, and no space is freed.
 5. **Trash** — open it with *Trash (N)*, while swiping or at the end of the folder. You can restore one file or all of them, or empty the trash: only this deletes the files permanently and frees up space.
 
+### Subfolders
+
+Without *Include subfolders* only the files directly in the folder you open are shown. With it Grimer also looks in the subfolders, at every level, and shows where each file comes from, also in the review and in the trash. Only while swiping a long path is shortened. The choice is for the next folder you open, on the first screen or at the end of a folder, and it is remembered.
+
+- Two files with the same name in different folders are two files: a choice is only about the one you see.
+- Hidden folders (`.thumbnails`, for example) and the trash of a subfolder are never shown nor touched.
+- A subfolder that cannot be read is skipped, and a message says which one.
+
 ### Picking up where you left off
 
 Every choice is saved as you make it. If the page is reloaded, or the phone closes Grimer, the first screen offers *Resume*: the browser asks for the permission to the folder again, then you are back at the same photo, with the same files marked.
 
-- A choice is kept only if the file is still the same: same name, size and modification date. Files that are new, or have changed in the meantime, are never marked and are shown with the ones left.
+- A choice is kept only if the file is still the same: same subfolder, name, size and modification date. Files that are new, or have changed in the meantime, are never marked and are shown with the ones left.
 - Only the last folder is remembered. *Open Folder* starts from the beginning and takes its place, even if you choose the same folder. When every file has been swiped and none is marked there is nothing left to resume.
-- What is saved is the list of the files already swiped (name, size, date and choice) and a reference to the folder. It stays in the browser, on your device, and clearing the browser data deletes it.
+- The subfolders are included, or not, as when the folder was opened.
+- What is saved is the list of the files already swiped (subfolder, name, size, date and choice) and a reference to the folder. It stays in the browser, on your device, and clearing the browser data deletes it.
 - If the browser cannot save it, for example because the disk is full, everything else works as usual.
 - In an Incognito window do not use *Resume*: Chrome 153 crashes when it reads a saved folder there.
 
@@ -28,7 +37,7 @@ Every choice is saved as you make it. If the page is reloaded, or the phone clos
 
 Files are sorted by modification date, so similar shots come one after the other, and the order is the same every time you open the folder. The newest come first, unless you choose *Oldest first*, on the first screen or at the end of a folder. The choice is remembered.
 
-- Files with the same date are sorted by name, with `photo 2.jpg` before `photo 10.jpg`.
+- Files with the same date are sorted by subfolder and name, with `photo 2.jpg` before `photo 10.jpg`.
 - A file whose date cannot be read is shown at the end.
 - The date is the one of the file, not the one written inside the photo by the camera. It is usually the same, but copying or editing a photo can change it. This includes the photos that Grimer itself has to copy to or from the trash (see below).
 
@@ -36,6 +45,10 @@ Files are sorted by modification date, so similar shots come one after the other
 
 The trash is a subfolder named `_Grimer trash` inside the folder you opened. It is created the first time it is needed, it is still there when you open the same folder again, and its files are never shown while swiping.
 
+- It has the same subfolders as the folder: `Trips/photo.jpg` goes in `_Grimer trash/Trips/photo.jpg`, so it can be restored in `Trips`. If `Trips` is no longer there, it is created again.
+- *Trash* always shows all the files in it, also without *Include subfolders*. Each folder you open has its own trash: the one of a subfolder is there when you open that subfolder.
+- The subfolders of the trash are removed when they are empty. Yours never are.
+- If one of them cannot be read the folder is not opened, and a message says which one.
 - Files are never overwritten: if the name is already in use, the file becomes `photo (1).jpg`, both in the trash and when it is restored.
 - Where the browser cannot move files, Grimer copies them, compares the copy with the original and only then removes the original. The content is the same, but the modification date changes, and there must be enough free space for the copy.
 - If a file cannot be moved it stays where it is, and in the review with the sign *Not moved*: *Move to trash* tries again. A file that another app has already removed is not an error, and the final message says so.

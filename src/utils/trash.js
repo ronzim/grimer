@@ -1,6 +1,10 @@
-import { scanDirectory } from './fileScanner'
+import { listSome, scanFolder, TRASH_FOLDER } from './fileScanner'
+import { joinPath, placeFile } from './placedFile'
 
-export const TRASH_FOLDER = '_Grimer trash'
+/*
+ * There is one trash, in the folder opened by the user, and it has the same subfolders: "Trips/a.jpg" goes in
+ * "_Grimer trash/Trips/a.jpg". So the place where to restore a file is written in the trash itself.
+ */
 
 const CHUNK_SIZE = 4 * 1024 * 1024
 
@@ -15,10 +19,15 @@ export async function openTrash(folder) {
   return trash
 }
 
-/** Photos and videos in the trash of the folder. It rejects when it cannot tell, for example if the folder is gone too. */
+/** Some subfolders of the trash cannot be read, so nobody knows all that is in it. The message is the list of them. */
+export class UnreadableTrashError extends Error {}
+
+/** Photos and videos in the trash of the folder, all of them. It rejects when it cannot tell, for example if the folder is gone too. */
 export async function listTrash(folder) {
   try {
-    return await scanDirectory(await folder.getDirectoryHandle(TRASH_FOLDER))
+    const { files, unreadable } = await scanFolder(await folder.getDirectoryHandle(TRASH_FOLDER), { withSubfolders: true })
+    if (unreadable.length > 0) throw new UnreadableTrashError(listSome(unreadable.map((path) => joinPath(TRASH_FOLDER, path))))
+    return files
   } catch (err) {
     if (err.name !== 'NotFoundError') throw err
     await folder.keys().next() // rejects if the folder cannot be read: an SD card may have been taken out
@@ -27,9 +36,9 @@ export async function listTrash(folder) {
 }
 
 export async function totalSize(files) {
-  const sizes = await Promise.all(files.map(async (handle) => {
+  const sizes = await Promise.all(files.map(async (file) => {
     try {
-      return (await handle.getFile()).size
+      return (await file.getFile()).size
     } catch {
       return 0 // already gone
     }
@@ -37,9 +46,9 @@ export async function totalSize(files) {
   return sizes.reduce((total, size) => total + size, 0)
 }
 
-/** By name, what changes when a file is replaced or modified. null when it cannot be read. */
+/** By path, what changes when a file is replaced or modified. null when it cannot be read. */
 export async function readStamps(files) {
-  return new Map(await Promise.all(files.map(async (handle) => [handle.name, await readStamp(handle).catch(() => null)])))
+  return new Map(await Promise.all(files.map(async (file) => [file.path, await readStamp(file).catch(() => null)])))
 }
 
 const readStamp = async (handle) => stampOf(await handle.getFile())
@@ -86,6 +95,74 @@ export async function createMover(folder) {
     taken.add(nameKey(moved.name))
     return moved
   }
+}
+
+/**
+ * Like createMover(), but for files with their place: each one goes in the subfolder of `root` with the same path as its
+ * own, created if it is not there.
+ */
+export function createTreeMover(root) {
+  const targets = new Map() // by path of the subfolder
+
+  const openTarget = async ({ folder, handle }) => {
+    if (folder) await readUntouched(handle) // a file that is no longer there must not bring back its folder
+    const parent = await openSubfolder(root, folder)
+    return { parent, move: await createMover(parent) }
+  }
+
+  return async (file) => {
+    const { folder, handle } = file
+    if (!targets.has(folder)) targets.set(folder, await openTarget(file))
+    const { parent, move } = targets.get(folder)
+    return placeFile(await move(handle), parent, folder)
+  }
+}
+
+const namesIn = (path) => path ? path.split('/') : []
+
+async function openSubfolder(root, path) {
+  let folder = root
+  for (const name of namesIn(path)) folder = await openChild(folder, name)
+  return folder
+}
+
+/** The folder with this name inside another one, created if it is not there. It rejects when there is a file in its place. */
+async function openChild(parent, name) {
+  try {
+    return await parent.getDirectoryHandle(name)
+  } catch (err) {
+    if (err.name !== 'NotFoundError') throw err
+  }
+  const child = await parent.getDirectoryHandle(name, { create: true })
+  // It is the disk that decides the name: if there is "Trips", Android may turn "trips" into "trips (1)". Then nobody
+  // could tell any more where its photos come from: better not to move them
+  for await (const other of parent.keys()) if (other.normalize() === name.normalize()) return child
+  throw new Error(`The folder ${name} cannot be created`)
+}
+
+/**
+ * Removes from the trash the subfolders where these files were, and the ones that contain them, but only if there is
+ * nothing left inside. The folders of the user are never removed.
+ */
+export async function removeEmptySubfolders(folder, files) {
+  const paths = new Set(files.map((file) => file.folder).filter(Boolean))
+  for (const path of paths) {
+    try {
+      await removeIfEmpty(await folder.getDirectoryHandle(TRASH_FOLDER), namesIn(path))
+    } catch (err) {
+      console.warn('An empty folder may be left in the trash:', path, err)
+    }
+  }
+}
+
+/** Follows the names down from the folder, then removes what is empty on the way back. */
+async function removeIfEmpty(folder, [name, ...others]) {
+  if (name === undefined) return
+  const child = await folder.getDirectoryHandle(name)
+  await removeIfEmpty(child, others)
+  // Never recursive: with something inside, the browser refuses. The check is here too because the system may not: to
+  // Android, removing a folder means removing all that is inside
+  if ((await child.keys().next()).done) await folder.removeEntry(name)
 }
 
 /** The name itself or, when it is in use, the first free one among "photo (1).jpg", "photo (2).jpg"... */

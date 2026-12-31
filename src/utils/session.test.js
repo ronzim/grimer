@@ -1,28 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyChoices, loadSession, pendingSaves, saveSession } from './session'
 
-/** What is in the folder now. Each photo is [name, size, date], or only [name] when it cannot be read. */
+/** What is in the folder now. Each photo is [path, size, date], or only [path] when it cannot be read. */
 const folderWith = (...photos) => {
-  const files = photos.map(([name]) => ({ name }))
-  const details = new Map(photos.flatMap(([name, size, lastModified], i) =>
-    size === undefined ? [] : [[files[i], { name, size, lastModified }]]))
+  const files = photos.map(([path]) => ({ path }))
+  const details = new Map(photos.flatMap(([path, size, lastModified], i) =>
+    size === undefined ? [] : [[files[i], { path, size, lastModified }]]))
   return { files, details }
 }
 
-/** The result of applyChoices(), with the names in place of the handles. */
+/** The result of applyChoices(), with the paths in place of the files. */
 const apply = (judged, { files, details }) => {
   const result = applyChoices(judged, files, details)
-  const names = (list) => list.map(({ name }) => name)
+  const paths = (list) => list.map(({ path }) => path)
   return {
-    judged: names(result.files.slice(0, result.judgedCount)),
-    toJudge: names(result.files.slice(result.judgedCount)),
-    marked: names(result.marked)
+    judged: paths(result.files.slice(0, result.judgedCount)),
+    toJudge: paths(result.files.slice(result.judgedCount)),
+    marked: paths(result.marked)
   }
 }
 
 describe('applyChoices', () => {
-  const kept = { name: 'kept.jpg', size: 10, lastModified: 100, isMarked: false }
-  const marked = { name: 'marked.jpg', size: 20, lastModified: 200, isMarked: true }
+  const kept = { path: 'kept.jpg', size: 10, lastModified: 100, isMarked: false }
+  const marked = { path: 'marked.jpg', size: 20, lastModified: 200, isMarked: true }
 
   it('puts the judged photos first, in the order they were judged, and leaves the others as they are', () => {
     const folder = folderWith(['z.jpg', 1, 1], ['marked.jpg', 20, 200], ['a.jpg', 2, 2], ['kept.jpg', 10, 100])
@@ -34,6 +34,7 @@ describe('applyChoices', () => {
     ['the size', ['marked.jpg', 21, 200]],
     ['the date', ['marked.jpg', 20, 201]],
     ['the name', ['Marked.jpg', 20, 200]],
+    ['the folder', ['Trips/marked.jpg', 20, 200]],
     ['nothing, but it cannot be read', ['marked.jpg']]
   ])('a photo is to be judged again when what changes is %s', (_, photo) => {
     expect(apply([kept, marked], folderWith(photo, ['kept.jpg', 10, 100])))
