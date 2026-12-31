@@ -126,3 +126,18 @@ Usare una cartella di prova con copie di: qualche foto normale, un HEIC (da un i
 | Arrivare sul `.mov`, sul `.3gp` e sul video HEVC | Si vedono come video. Quelli che il telefono non sa aprire mostrano nome, dimensione e "Preview not available", e "Delete" è attivo: annotare nella #18 quali |
 | Guardare l'AVIF e il WebP, e scorrere veloce una cartella con molti WebP | Si vedono, e "Delete" si attiva con la stessa prontezza delle altre foto |
 | Aprire una cartella di soli HEIC | Un messaggio dice che non c'è niente da mostrare e quanti HEIC sono stati saltati |
+
+## Sottocartelle (#20)
+
+Usare una cartella di prova con qualche foto e due sottocartelle, una con un'altra dentro (per esempio `Viaggi/Roma`). In due cartelle mettere foto diverse con lo stesso nome. Con un gestore di file si controlla cosa c'è davvero.
+
+| Cosa fare | Risultato atteso |
+| --- | --- |
+| Aprire la cartella con "Include subfolders" spento, poi acceso | Spento: solo le foto direttamente nella cartella. Acceso: tutte, e in alto a sinistra sulla foto si legge la sottocartella, per esempio "Viaggi/Roma" |
+| Guardare la casella con il telefono in verticale e in orizzontale, all'inizio, con "Resume" e in "All Done!"; accenderla e riaprire Grimer | Si legge e si tocca bene, niente esce dallo schermo; resta accesa |
+| Fare uno swipe partendo dal nome della sottocartella; in un video usare i comandi | Lo swipe sceglie; il nome non copre i comandi del video |
+| Con le due foto con lo stesso nome: segnarne una, "Move to trash" | In `_Grimer trash` c'è solo quella, nella sottocartella giusta; l'altra è al suo posto |
+| Cancellare `Viaggi` con il gestore di file, poi "Restore all" | `Viaggi` è di nuovo lì con le sue foto; le sottocartelle del cestino sono sparite |
+| Cambiare solo una maiuscola nel nome di una sottocartella (da `Viaggi` a `viaggi`) che ha già foto nel cestino, segnare un'altra sua foto e "Move to trash"; poi "Restore all" | Le foto ci sono tutte, nel cestino e poi al loro posto. Se una resta in review con il segno "Not moved", annotarlo nella #20 insieme a cosa si vede in `_Grimer trash` |
+| Con un cestino creato prima di questa versione: aprire la stessa cartella e "Trash (N)" | Le foto ci sono, si ripristinano e si eliminano come prima |
+| Aprire `DCIM`, o un'altra cartella con migliaia di foto, con la casella accesa. Basta guardare, senza spostare niente | Nessuna miniatura della galleria (`.thumbnails`) tra le foto. Annotare nella #20 quanto resta "Scanning folder..." e quante foto ci sono: sul computer 5000 foto in 50 cartelle richiedono circa mezzo secondo |
